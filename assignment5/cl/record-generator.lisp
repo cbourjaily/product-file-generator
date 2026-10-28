@@ -87,11 +87,11 @@ and produces a CSV file for each record.
 ;;; Takes a reference to a master container, text description of expected input,
 ;;; designated row, and label text. Creates a GUI row.
 
-(defun make-row (parent row text info)
+(defun make-row (parent label-text info row)
   (let ((info-button (make-info-button parent info))
 	(label (make-instance 'label
 			      :master parent
-			      :text text))
+			      :text label-text))
 	(entry (make-instance 'entry
 			      :master parent
 			      :width 30)))
@@ -101,8 +101,6 @@ and produces a CSV file for each record.
     entry))
 
 
-;;; ADD README BUTTON
-
 ;;; record-gui : collects book record data from user
 (defun record-gui ()
   (with-ltk ()
@@ -110,7 +108,7 @@ and produces a CSV file for each record.
 	   ;; readme button
 	   (readme-button (make-info-button lf *readme* "readme"))
 	   ;; listing ID
-	   (id-button (make-info-button lf (cadr *id-info*)))
+	   (id-info (make-info-button lf (cadr *id-info*)))
 	   (id-label (make-instance 'label
 				    :master lf
 				    :text (car *id-info*)))
@@ -118,13 +116,13 @@ and produces a CSV file for each record.
 				      :master lf
 				      :text (generate-id)
 				      :width 30))
-	   ;; Additional rows
-	   (title-entry (make-row lf 2 "Title (required):" *title-info*))
-	   (author-entry (make-row lf 3 "Author:" *author-info*)))
+	   ;; Additional rows; data list format: (car holds title, cadr holds info, caddr holds row)
+	   (title-entry (apply #'make-row lf *title-info*))
+	   (author-entry (apply #'make-row lf *author-info*)))
       (grid readme-button 0 2 :sticky "e" :padx 5 :pady 5)
-      (grid id-button 1 0 :sticky "e" :padx 5 :pady 5)
-      (grid id-label 1 1 :padx 5 :pady 5)
-      (grid id-content 1 2 :padx 5 :pady 5)
+      (grid id-info (caddr *id-info*) 0 :sticky "e" :padx 5 :pady 5)
+      (grid id-label (caddr *id-info*) 1 :padx 5 :pady 5)
+      (grid id-content (caddr *id-info*) 2 :padx 5 :pady 5)
       (pack lf :padx 10 :pady 10))))
 
 
