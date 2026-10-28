@@ -13,17 +13,17 @@ and produces a CSV file for each record.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (ql:quickload "ltk"))
 
-;;; Loads info.lisp from the same directory
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (load (merge-pathnames "info.lisp"
-			 (or *compile-file-truename* *load-truename*))))
-
 ;;; Creates this program's package and gives it access to Common Lisp and LTK
 (defpackage :record-generator
   (:use :common-lisp :ltk))
 
 ;;; Everything below belongs to this package 
 (in-package :record-generator)     ; Also put this in REPL to use.
+
+;;; Loads info.lisp from the same directory
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (load (merge-pathnames "info.lisp"
+			 (or *compile-file-truename* *load-truename*))))
 
 ;;; Folder where CSV records are saved (created if missing)
 (defparameter *records-dir*
