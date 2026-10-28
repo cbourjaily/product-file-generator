@@ -73,11 +73,13 @@ and produces a CSV file for each record.
   (setf *current-id* (1+ *current-id*))
   *current-id*)
 
-;;; make-info-button : Creates a "?" button that pops up info text.
-(defun make-info-button (parent info)
+;;; make-info-button : parent, info, label -> button
+;;; Creates a button that pops up info text. Default behavior creates a
+;;; button labeled "?".
+(defun make-info-button (parent info &optional (label "?"))
   (make-instance 'button
 		 :master parent
-		 :text "?"
+		 :text label
 		 :command (lambda ()
 			    (do-msg info))))
 
@@ -105,19 +107,24 @@ and produces a CSV file for each record.
 (defun record-gui ()
   (with-ltk ()
     (let* ((lf (make-instance 'labelframe :text "Add Record"))
-	   (id-button (make-info-button lf *id-info*))
+	   ;; readme button
+	   (readme-button (make-info-button lf *readme* "readme"))
+	   ;; listing ID
+	   (id-button (make-info-button lf (cadr *id-info*)))
 	   (id-label (make-instance 'label
 				    :master lf
-				    :text "Listing ID"))
+				    :text (car *id-info*)))
 	   (id-content (make-instance 'label
 				      :master lf
 				      :text (generate-id)
 				      :width 30))
-	   (title-entry (make-row lf 1 "Title (required):" *title-info*))
-	   (author-entry (make-row lf 2 "Author:" *author-info*)))
-      (grid id-button 0 0 :sticky "e" :padx 5 :pady 5)
-      (grid id-label 0 1 :padx 5 :pady 5)
-      (grid id-content 0 2 :padx 5 :pady 5)
+	   ;; Additional rows
+	   (title-entry (make-row lf 2 "Title (required):" *title-info*))
+	   (author-entry (make-row lf 3 "Author:" *author-info*)))
+      (grid readme-button 0 2 :sticky "e" :padx 5 :pady 5)
+      (grid id-button 1 0 :sticky "e" :padx 5 :pady 5)
+      (grid id-label 1 1 :padx 5 :pady 5)
+      (grid id-content 1 2 :padx 5 :pady 5)
       (pack lf :padx 10 :pady 10))))
 
 
