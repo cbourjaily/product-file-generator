@@ -5,6 +5,8 @@ Description: A GUI that creates a book records from data input by a user in text
 and produces a CSV file for each record.
 |#
 
+#||| Startup Code |||#
+
 ;;; To allow file to run as a script from the terminal
 (unless (find-package "QL")
   (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
@@ -25,60 +27,39 @@ and produces a CSV file for each record.
   (load (merge-pathnames "data.lisp"
 			 (or *compile-file-truename* *load-truename*))))
 
+
+#||||| Program code |||||#
+
 ;;; Folder where CSV records are saved (created if missing)
 (defparameter *records-dir*
   (merge-pathnames "records/" (user-homedir-pathname)))
 
+;;; *current-id* : The unique ID for the current record.
+(defvar *current-id* 0)
+
+;;; *record-struct* : Holds listing ID and all user input
+(defvar *record-struct*)
+
+;;; *error-list* : collects errors discovered during *product-struct* verification.
+(defvar *error-list)
+
 ;;; Check if directory exists or try to create
 (ensure-directories-exist *records-dir*)
 
-;;; entry-log : list of all entries standard entries in record-gui, useful for clear.
+;;; *entry-log* : list of all entries standard entries in record-gui, useful for clear.
 (defvar *entry-log* nil)
 
 ;;; *last-row* : constant for the final row of record-gui.
 (defvar *last-row* 29)
 
-;;; Struct to hold product record data
-(defstruct record
-  listing-id                   ; 40 (max chars); auto-generated Listing ID; required
-  title                        ; 750; required
-  author                       ; 750
-  illustrator                  ; 255
-  price                        ; 10; required
-  quantity                     ; 999 items
-  product-type                 ; 30
-  description                  ; 4000; required
-  binding-text                 ; 40; required or "No binding" (for non-book)
-  book-condition               ; 30; required
-  publisher-name               ; 750
-  place-published              ; 80
-  year-published               ; 4 figures
-  isbn                         ; 13
-  seller-catalog1              ; 350
-  seller-catalog2              ; 350
-  seller-catalog3              ; 350
-  key-words                    ; 2000
-  jacket-condition             ; 30
-  edition-text                 ; 50
-  printing-text                ; 20
-  signed-text                  ; 50
-  volume                       ; 50
-  size
-  img-url                      ; 2000
-  weight
-  weight-unit
-  shipping-template-id
-  language                     ; IS0 639-3 code
-  )
-
-;;; TEMP VARIABLE
-(defvar *current-id* 0)
+#||| Functions |||#
 
 ;;; generate-id : creates a unique listing ID for a record of max 40 chars
 ;;; TEMP VERSION
 (defun generate-id ()
   (setf *current-id* (1+ *current-id*))
   *current-id*)
+
 
 ;;; make-info-button : parent, info, label -> button
 ;;; Creates a button that pops up info text. Default behavior creates a button
@@ -94,27 +75,31 @@ and produces a CSV file for each record.
 ;;; make-row : master widget, info string, row number, label string -> GUI entry
 ;;; Takes a reference to a master container, text description of expected input,
 ;;; designated row, and label text. Creates a GUI row within the master widget,
-;;; and returns the entry field.
-(defun make-row (parent label-text info row)
-  (let ((info-button (make-info-button parent info))
-	(label (make-instance 'label
-			      :master parent
-			      :text label-text))
-	(entry (make-instance 'entry
-			      :master parent
-			      :width 30)))
-    (grid info-button row 0 :sticky "e" :padx 5 :pady 5)
-    (grid label row 1 :sticky "w" :padx 5 :pady 5)
-    (grid entry row 2 :padx 5 :pady 5)
-    ;; log and return entry
-    (progn
-      (setf *entry-log* (cons entry *entry-log*))
-      entry)))
+;;; and returns the entry field. See data.lisp for *row-info-list* structure.
+(defun make-rows (parent &optional (data-list *row-info-list*))
+  (if data-list
+      (progn
+	(let* ((data (car data-list))
+	       (info-button (make-info-button parent (cadr data)))
+	       (label (make-instance 'label
+				     :master parent
+				     :text (car data)))
+	       (entry (make-instance 'entry
+				     :master parent
+				     :width 30)))
+	  (grid info-button (caddr data) 0 :sticky "e" :padx 5 :pady 5)
+	  (grid label (caddr data) 1 :sticky "w" :padx 5 :pady 5)
+	  (grid entry (caddr data) 2 :padx 5 :pady 5)
+	  ;; build associative list
+	  (setf *entry-log* (cons (cadddr data) (cons entry *entry-log*))))
+	(make-rows parent (cdr data-list)))))
 
 
-#|Code citation: error handling with handler-case in the following set-path
-function referenced at:
-https://lispcookbook.github.io/cl-cookbook/error_handling.html.|#
+#|
+Code citation: error handling with handler-case in #'set-path function
+referenced at:
+https://lispcookbook.github.io/cl-cookbook/error_handling.html.
+|#
 
 ;;; set-path : GUI entry -> Does not return.
 ;;; Confirms new filepath entry is legal, and creates requisite directory or
@@ -189,17 +174,21 @@ Retaining path: ~a" entry *records-dir*))
     (pack path-lf :padx 10 :pady 10)))
 
 
-;;; do-clear : id-content, entry list -> Does not return.
+;;; do-clear : id-content (unique id), list of entries -> Does not return.
+;;; id-content is passed because it's handled different from other rows.
 ;;; Empties every entry in the log, then gives id-content a new ID.
+;;; entry log format: (assoc key, entry alternating)
 (defun do-clear (id-content &optional (log *entry-log*))
   (cond
     ((null log)
      (setf (text id-content) (generate-id)))
     (T
-     (setf (text (car log)) "")
-     (do-clear id-content (cdr log)))))
+     (setf (text (cadr log)) "")
+     (do-clear id-content (cddr log)))))
 
-;;; clear-gui : id-content -> Does not return.
+
+;;; clear-gui : id-content (unique id code) -> Does not return.
+;;; id-content is passed because it is handled seperately from rest.
 ;;; Clears entries in *entry-log* and seperately resets id-content.
 ;;; Triggers a warning to protect against accidental deletion of
 ;;; entries.
@@ -223,16 +212,39 @@ Retaining path: ~a" entry *records-dir*))
 					:command (lambda ()
 						   (do-clear id-content)
 						   (destroy win)))))
-	 (grid clear-message 0 0 :sticky "e" :padx 5 :pady 5)
-	 (grid button-frame 1 0 :sticky "e" :padx 5 :pady 5)
-	 (pack cancel-button :side :left :padx 5)
-	 (pack confirm-button :side :left :padx 5)
-	 (pack clear-lf :padx 10 :pady 10)))
+    (grid clear-message 0 0 :sticky "e" :padx 5 :pady 5)
+    (grid button-frame 1 0 :sticky "e" :padx 5 :pady 5)
+    (pack cancel-button :side :left :padx 5)
+    (pack confirm-button :side :left :padx 5)
+    (pack clear-lf :padx 10 :pady 10)))
 
-;;; add-record : add a record
-(defun add-record (frame)
-  (if frame
-      (do-msg (format nil "~a" (text (cadr *entry-log*))))))
+
+;;; build-struct : Uses globals *current-id* and *entry-log* -> does not return
+;;; This function takes data from *current-id* and the entries in the associative
+;;; list *entry-log*, creats a record struct, and stores it in *record-struct*.
+(defun build-struct ()
+  )
+
+
+;;; add-record : Uses globals *current-id* and *entry-log* -> Does not return
+;;; The function builds *record-struct* using the struct record from the GUI entries,
+;;; accessing each by associative key. It then verifies the data and applies default
+;;; behavior to empty entries. Any errors are collected in *error-list*. If errors
+;;; are found, the user is shown the errors, and given the choice to edit the fields,
+;;; or override and create the record with errors. If no errors are detected, a record
+;;; is created directly. When a record is created, it is saved in a CSV file, entitled
+;;; with the unique code stored in (text id-content) and saved at location *records-dir*.
+(defun add-record ()
+  ;; make the struct
+  (build-struct id-content))
+
+  ;; verify the struct
+
+  ;; alert the user of errors and give them the choice to edit or override
+
+  ;; if no errors, just add.
+
+  
 
 #|Code citation: For GUI construction, I referred to the LTK tutorials
 and man pages at: https://www.peter-herth.de/ltk/ltkdoc/, along with the
@@ -249,6 +261,8 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
 	   (readme-button (make-info-button lf *readme* "readme"))
 	   ;; listing ID
 	   (id-info (make-info-button lf (cadr *id-info*)))
+	   (unique-id (generate-id)
+		      
 	   (id-label (make-instance 'label
 				    :master lf
 				    :text (car *id-info*)))
@@ -256,51 +270,24 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
 				      :master lf
 				      :text (generate-id)
 				      :width 30))
-	   ;; Additional rows; data list format: (car holds title, cadr holds info, caddr holds row)
-	   (title-entry (apply #'make-row lf *title-info*))
-	   (author-entry (apply #'make-row lf *author-info*))
-	   (illustrator-entry (apply #'make-row lf *illustrator-info*))
-	   (price-entry (apply #'make-row lf *price-info*))
-	   (quantity-entry (apply #'make-row lf *quantity-info*))
-	   (product-type-entry (apply #'make-row lf *product-type-info*))
-	   (description-entry (apply #'make-row lf *description-info*))
-	   (binding-entry (apply #'make-row lf *binding-info*))
-	   (condition-entry (apply #'make-row lf *condition-info*))
-	   (publisher-entry (apply #'make-row lf *publisher-info*))
-	   (place-entry (apply #'make-row lf *place-info*))
-	   (year-entry (apply #'make-row lf *year-info*))
-	   (isbn-entry (apply #'make-row lf *isbn-info*))
-	   (catalog1-entry (apply #'make-row lf *catalog1-info*))
-	   (catalog2-entry (apply #'make-row lf *catalog2-info*))
-	   (catalog3-entry (apply #'make-row lf *catalog3-info*))
-	   (keywords-entry (apply #'make-row lf *keywords-info*))
-	   (jacket-entry (apply #'make-row lf *jacket-info*))
-	   (edition-entry (apply #'make-row lf *edition-info*))
-	   (printing-entry (apply #'make-row lf *printing-info*))
-	   (signed-entry (apply #'make-row lf *signed-info*))
-	   (volume-entry (apply #'make-row lf *volume-info*))
-	   (img-entry (apply #'make-row lf *img-info*))
-	   (weight-entry (apply #'make-row lf *weight-info*))
-	   (weight-unit-entry (apply #'make-row lf *weight-unit-info*))
-	   (shipping-entry (apply #'make-row lf *shipping-info*))
-	   (language-entry (apply #'make-row lf *language-info*))
-	   ;; last row buttons
 	   (add-button (make-instance 'button
-				       :master lf
-				       :text "Add Record"
-				       :command (lambda ()
-						  (add-record lf))))
+				      :master lf
+				      :text "Add Record"
+				      :command (lambda ()
+						 (add-record id-content))))
 	   (button-frame (make-instance 'frame :master lf))
 	   (path-button (make-instance 'button
-				      :master button-frame
-				      :text "Edit Filepath"
-				      :command (lambda ()
-						 (edit-filepath))))
+				       :master button-frame
+				       :text "Edit Filepath"
+				       :command (lambda ()
+						  (edit-filepath))))
 	   (clear-button (make-instance 'button
 					:master button-frame
 					:text "Clear"
 					:command (lambda ()
-						   (clear-gui id-content)))))      
+						   (clear-gui id-content)))))
+      ;; Additional rows are created by #'make-rows which extracts data from *row-info-list*
+      (make-rows lf)
       (grid readme-button 0 2 :sticky "e" :padx 5 :pady 5)
       (grid id-info (caddr *id-info*) 0 :sticky "e" :padx 5 :pady 5)
       (grid id-label (caddr *id-info*) 1 :padx 5 :pady 5)
@@ -312,7 +299,7 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
       (pack lf :padx 10 :pady 10))))
 
 
-
+;;; Sample GUI for testing and later deletion
 (defun hello ()
   (setf *debug-tk* nil)
   (with-ltk ()
@@ -324,7 +311,7 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
                          (setf *exit-mainloop* t)))))
       (pack b))))
 
-  
+
 
 
 #|
