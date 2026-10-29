@@ -21,7 +21,7 @@ user input fields in record-gui.
   (:use :common-lisp :ltk))
 
 ;;; Everything below belongs to this package
-(in-package :record-generator)
+(in-package :record-generator)         ; load in repl
 
 
 ;;; Link to the info page on data structure requirements at Abe Books.
@@ -52,6 +52,29 @@ Information on the Abe Books specification may be obtained from the following li
 ~a" *abe-link*))
 
 
+;;; edit-usage : Info button explaining the usage and functionality
+;;; of edit-filepath frame.
+(defparameter *edit-usage*
+  (format nil
+	  "Use the input field to change the filepath for the output file.
+
+Absolute filepaths are recommended.
+
+The program will attempt to resolve filepaths which are other than valid absolute filepaths, relative to the current directory.
+
+If a directory does not exist, the program will attempt to create a directory at the specified location.
+
+If this fails (which is most likely due to an invalid filepath), an alert is given."))
+
+
+;;; clear-message : Text displayed in the clear popup frame to warn
+;;; user that all GUI text entries will be reset if they proceed.
+(defparameter *clear-text*
+  (format nil "Warning:
+This will clear the contents of all text entries.
+
+Do you wish to proceed?"))
+
 ;;; Below are row information variables, in list format.
 ;;; Hold the following data:
 ;;; car: Title
@@ -76,7 +99,7 @@ Max 750 characters.
 \"Title and subtitle.\"
 
 ~a" *source*)
-   2))
+   2 :title))
 
 
 (defparameter *author-info*
@@ -171,7 +194,7 @@ Max 4000 characters.
    8))
 
 
-(defparameter *binding-text-info*
+(defparameter *binding-info*
   (list
    "Binding Text (Required):"
    (format nil
@@ -187,7 +210,7 @@ Max 30 characters.
    9))
 
 
-(defparameter *book-condition-info*
+(defparameter *condition-info*
   (list
    "Book Condition (Required):"
    (format nil
@@ -203,7 +226,7 @@ Max 30 characters.
    10))
 
 
-(defparameter *publisher-name-info*
+(defparameter *publisher-info*
   (list
    "Publisher Name:"
    (format nil
@@ -215,7 +238,7 @@ Name of publisher.
    11))
 
 
-(defparameter *place-published-info*
+(defparameter *place-info*
   (list
    "Place Published:"
    (format nil
@@ -227,7 +250,7 @@ Name of publisher.
    12))
 
 
-(defparameter *year-published-info*
+(defparameter *year-info*
   (list
    "Year Published:"
    (format nil
@@ -253,7 +276,7 @@ Name of publisher.
    14))
 
 
-(defparameter *sellercatalog1-info*
+(defparameter *catalog1-info*
   (list
    "Seller Catalog 1:"
    (format nil
@@ -267,7 +290,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    15))
 
 
-(defparameter *sellercatalog2-info*
+(defparameter *catalog2-info*
   (list
    "Seller Catalog 2:"
    (format nil
@@ -281,7 +304,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    16))
 
 
-(defparameter *sellercatalog3-info*
+(defparameter *catalog3-info*
   (list
    "Seller Catalog 3:"
    (format nil
@@ -309,7 +332,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    18))
 
 
-(defparameter *jacket-condition-info*
+(defparameter *jacket-info*
   (list
    "Jacket Condition:"
    (format nil
@@ -323,7 +346,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    19))
 
 
-(defparameter *edition-text-info*
+(defparameter *edition-info*
   (list
    "Edition:"
    (format nil
@@ -337,7 +360,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    20))
 
 
-(defparameter *printing-text-info*
+(defparameter *printing-info*
   (list
    "Printing:"
    (format nil
@@ -351,7 +374,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    21))
 
 
-(defparameter *signed-text-info*
+(defparameter *signed-info*
   (list
    "Signed:"
    (format nil
@@ -377,7 +400,7 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
    23))
 
 
-(defparameter *img-url-info*
+(defparameter *img-info*
   (list
    "Image URL:"
    (format nil
@@ -421,7 +444,7 @@ If you attempt to upload more than 20 URLs, only the first 20 will be recognized
   26))
 
 
-(defparameter *shipping-template-id-info*
+(defparameter *shipping-info*
   (list
    "Shipping Template ID:"
   (format nil
@@ -459,23 +482,23 @@ https://www.abebooks.com/docs/iso3languagereturn
    *quantity-info*
    *product-type-info*
    *description-info*
-   *binding-text-info*
-   *book-condition-info*
-   *publisher-name-info*
-   *place-published-info*
-   *year-published-info*
+   *binding-info*
+   *condition-info*
+   *publisher-info*
+   *place-info*
+   *year-info*
    *isbn-info*
-   *sellercatalog1-info*
-   *sellercatalog2-info*
-   *sellercatalog3-info*
+   *catalog1-info*
+   *catalog2-info*
+   *catalog3-info*
    *keywords-info*
-   *jacket-condition-info*
-   *edition-text-info*
-   *printing-text-info*
-   *signed-text-info*
+   *jacket-info*
+   *edition-info*
+   *printing-info*
+   *signed-info*
    *volume-info*
-   *img-url-info*
+   *img-info*
    *weight-info*
    *weight-unit-info*
-   *shipping-template-id-info*
+   *shipping-info*
    *language-info*))
