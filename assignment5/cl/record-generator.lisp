@@ -1,9 +1,7 @@
-#|
-Program name: record-generator.lisp
+#|Program name: record-generator.lisp
 Author: Christopher Vote
 Description: A GUI that creates a book records from data input by a user in text fields
-and produces a CSV file for each record.
-|#
+and produces a CSV file for each record.|#
 
 #||| Startup Code |||#
 
@@ -12,14 +10,15 @@ and produces a CSV file for each record.
   (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
 
 ;;; Loads LTK Common Lisp binding to TK
+;;; Also loads "parse-float", used in #'is-integer-or-float
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (ql:quickload "ltk"))
+  (ql:quickload '("ltk" "parse-float")))
 
 ;;; Creates this program's package and gives it access to Common Lisp and LTK
 (defpackage :record-generator
   (:use :common-lisp :ltk))
 
-;;; Everything below belongs to this package 
+;;; Everything below belongs to this package
 (in-package :record-generator)     ; Also put this in REPL to use.
 
 ;;; Loads info.lisp from the same directory
@@ -30,27 +29,19 @@ and produces a CSV file for each record.
 
 #||||| Program code |||||#
 
-;;; Folder where CSV records are saved (created if missing)
-(defparameter *records-dir*
-  (merge-pathnames "records/" (user-homedir-pathname)))
+;;; *error-report* : formatted string reporting errors discovered during
+;;; *product-struct* verification.
+(defparameter *error-report* "")
 
-;;; *current-id* : The unique ID for the current record.
-(defvar *current-id* 0)
+;;; *error-string-length* : max length for format strings of erroneous input so as
+;;; not to produce excessively lengthy *error-report* string.
+(defparameter *error-string-length* 13)
 
-;;; *record-struct* : Holds listing ID and all user input
-(defvar *record-struct*)
-
-;;; *error-list* : collects errors discovered during *product-struct* verification.
-(defvar *error-list)
-
-;;; Check if directory exists or try to create
-(ensure-directories-exist *records-dir*)
-
-;;; *entry-log* : list of all entries standard entries in record-gui, useful for clear.
-(defvar *entry-log* nil)
+;;; *year-length* : constant for the length of a valid year entry
+(defparameter *year-length* 4)
 
 ;;; *last-row* : constant for the final row of record-gui.
-(defvar *last-row* 29)
+(defparameter *last-row* 30)
 
 #||| Functions |||#
 
@@ -95,11 +86,9 @@ and produces a CSV file for each record.
 	(make-rows parent (cdr data-list)))))
 
 
-#|
-Code citation: error handling with handler-case in #'set-path function
+#|Code citation: error handling with handler-case in #'set-path function
 referenced at:
-https://lispcookbook.github.io/cl-cookbook/error_handling.html.
-|#
+https://lispcookbook.github.io/cl-cookbook/error_handling.html.|#
 
 ;;; set-path : GUI entry -> Does not return.
 ;;; Confirms new filepath entry is legal, and creates requisite directory or
@@ -219,11 +208,184 @@ Retaining path: ~a" entry *records-dir*))
     (pack clear-lf :padx 10 :pady 10)))
 
 
-;;; build-struct : Uses globals *current-id* and *entry-log* -> does not return
-;;; This function takes data from *current-id* and the entries in the associative
-;;; list *entry-log*, creats a record struct, and stores it in *record-struct*.
-(defun build-struct ()
-  )
+;;; verify-req : (Uses *req-list* and 'nil accumulator)
+;;; Checks for blank inputs among required entries.
+;;; Required entries: Title, Price, Description, Binding Text, Book Condition.
+;;; curr-data form: (car <- accessor) (cadr <- title)
+(defun verify-req (&optional (data *req-list*) (accum nil))
+  (if (null data)
+      accum
+      (let* ((curr-data (car data))
+	     (content (funcall (car curr-data)))
+	     (title (cadr curr-data)))
+	(cond
+	  ((string= content "")
+	   ;; if content is empty, recursively add title to accum
+	   (verify-req (cdr data)
+		       (cons title accum)))
+	  (T (verify-req (cdr data) accum))))))
+
+
+;;; verify-length : (uses *verify-length-list* and 'nil accumulator) -> list
+;;; Helper function for verify-struct to check the lengths of the members.
+;;; Returns a list of lists of too-long items, expected length, and actual
+;;; length.
+;;; curr-data format: (car <- accessor) (cadr <- max length) (caddr <- title)
+(defun verify-length (&optional (data *length-list*) (accum nil))
+  (if (null data)
+      accum
+      (let* ((curr-data (car data))
+	     (len (length (funcall (car curr-data) *record-struct*)))
+	     (expected (cadr curr-data))
+	     (title (caddr curr-data)))
+	(cond
+	  ((> len (cadr curr-data))
+	   ;; If violation, recursively add report to accum
+	   (verify-length (cdr data) (cons
+				      (format nil
+					      "~a: Expected maximum length: ~a. Actual length: ~a."
+					      title expected len)
+				      accum)))
+	  (T (verify-length (cdr data) accum))))))
+
+
+;;; format-price : (edits *record-struct*) -> does not return
+;;; re-formats the price in the struct into a float with two decimals.
+(defun format-price ()
+  (let* ((price (parse-float:parse-float
+		 (record-price *record-struct*)))
+	 (format-price
+	   ;; minimum price is 1.00 so handle that as a branch
+	   (if (< price 1)
+	       "1.00"
+	       (format nil "~,2f" price))))
+    ;; Procedure simply modifies price entry in *record-struct*
+    (setf (record-price *record-struct*) (write-to-string format-price))))
+
+
+#|Code citation: multiple-value-bind usage referenced at:
+https://lisp-docs.github.io/cl-language-reference/chap-5/f-d-dictionary/multiple-value-bind_macro
+parse-float usage referenced at:
+https://quickdocs.org/parse-float|#
+
+;;; verify-price : (uses #'record-price, *record-struct*) -> 'T or nil
+;;; Checks that price is an integer or float. If so, formats price into
+;;; a two-decimal float and returns 'T. Otherwise, returns nil.
+(defun verify-price ()
+  (let* ((price (record-price *record-struct*))
+	 (is-valid-price
+	   ;; First return value is parsed float or nil and second is
+	   ;; index into the string of the delimiter that terminated
+	   ;; parse or upper bounding index.
+	   (multiple-value-bind (num pos)
+	       (parse-float:parse-float price :junk-allowed T)
+	     ;; price is valid float if num is not nil and pos = (length price)
+	     (if (or (null num)
+		     (not (= (length price) pos))
+		     ;; special check for negative numbers; lacking this, a negative
+		     ;; would be set to 1.00, which might not be desirable.
+		     (< 0 num))
+		 nil
+		 T))))
+    (if is-valid-price
+	(progn
+	  (format-price)
+	  T)
+	nil)))
+
+
+;;; verify-year : (uses #'record-year, *record-struct*)
+;;; Checks that year is integer of length 4.
+(defun verify-year ()
+  (let* ((year (record-year *record-struct*))
+	 (is-valid-year
+	   ;; First return value is parsed int or nil and second is
+	   ;; index into the string of the delimiter that terminated
+	   ;; parse or upper bounding index.
+	   (multiple-value-bind (num pos)
+	       (parse-integer year :junk-allowed T)
+	     ;; year is valid int if num is not nil and pos = (length year)
+	     (if (or (null num)
+		     (not (= (length year) pos))
+		     ;; year is length 4 and length 4 only
+		     (not (= (length year) *year-length*)))
+		 nil
+		 T))))
+    is-valid-year))
+
+
+;;; build-error-report : list, list, bool, bool -> does not return
+;;; (fills *error-report*)
+;;; generates error report by formatting a string with results of req-check,
+;;; length-check, price-check, and year-check.
+(defun build-error-report (req-check length-check price-check year-check)
+  ;; first, clear *error-report* to ensure a clean slate
+  (setf *error-report* "")
+  ;; format-error-string : string -> string
+  ;; Formats error strings by truncating strings of excessive length.
+  ;; Uses constant *error-string-length* to truncate too-lengthy inputs.
+  ;; Called by build-price and build-year.
+  (flet ((format-error-string (error-string)
+	   (if (<= (length error-string) *error-string-length*)
+	       error-string
+	       (format nil "~a~a~%"
+		       ;; *error-string-length* currently set to 13.
+		       (subseq error-string 0 (- *error-string-length* 3)) "..."))))
+    (labels (;; build-req : (list-of-titles) ("" accum) -> formatted string
+	     ;; Recursively processes req-check and builds a string to document any
+	     ;; errors in the way of empty required entries.
+	     ;; req-check format: (car <- title)
+	     (build-req (&optional (req-errors req-check) (accum ""))
+	       (cond
+		 ((null req-errors) accum)
+		 (T
+		  (if (null (cdr req-errors))
+		      ;; seperate format for last item on string.
+		      (build-req (cdr req-errors) (format nil "~a~a.~%~%" accum  (car req-errors)))
+		      ;; format for other than last item.
+		      (build-req (cdr req-errors) (format nil "~a,~a~%" accum (car req-errors)))))))
+	     ;; build-length : list-of-formatted-strings -> formatted string
+	     ;; Recursively processeses length-check and builds a string to document any
+	     ;; errors in the way of longer-than-expected-max-length entries.
+	     ;; length-check format: (car <- formatted length error string)
+	     
+	       
+	       
+
+
+
+;;; verify-struct : accum "" -> string 
+;;; Uses globals *record-struct*, *error-report*.
+;;; Checks the prepopulated structs for input errors based on entry specs
+;;; in info fields. Logs discrepancies in *error-list*. These are
+;;; returned to the caller in a formatted string.
+(defun verify-struct ()
+  ;; Empty quantity becomes 1.
+  (when
+      (string= (record-quantity *record-struct*) "")
+    ;; set default quantity in struct to 1
+    (setf (record-quantity *record-struct*) "1")
+    ;; set default quantity in field to 1
+    (setf (text (getf *entry-log* :quantity)) "1"))
+  ;; Empty product-type becomes "book"
+  (when
+      (string= (record-product-type *record-struct*) "")
+    ;; set default product-type value in struct to "book" 
+    (setf (record-product-type *record-struct*) "book")
+    ;; set default product-type value in field to "book"
+    (setf (text (getf *entry-log* :product-type)) "book"))
+  ;; check for missing required entries; excess lengths; bad price/year formats
+  (let (;; detect missing required fields
+	(req-check (verify-req))
+	;; detect excess lengths
+	(length-check (verify-length))
+	;; detect (and if possible correct) malformed price input
+	(price-check (verify-price))
+	;; detect malformed year input
+	(year-check (verify-year)))
+    (build-error-report req-check length-check price-check year-check)))
+
+
 
 
 ;;; add-record : Uses globals *current-id* and *entry-log* -> Does not return
@@ -235,16 +397,16 @@ Retaining path: ~a" entry *records-dir*))
 ;;; is created directly. When a record is created, it is saved in a CSV file, entitled
 ;;; with the unique code stored in (text id-content) and saved at location *records-dir*.
 (defun add-record ()
-  ;; make the struct
-  (build-struct id-content))
-
+  ;; build the struct
+  (build-struct)
   ;; verify the struct
+  (verify-struct))
 
   ;; alert the user of errors and give them the choice to edit or override
 
   ;; if no errors, just add.
 
-  
+
 
 #|Code citation: For GUI construction, I referred to the LTK tutorials
 and man pages at: https://www.peter-herth.de/ltk/ltkdoc/, along with the
@@ -261,20 +423,20 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
 	   (readme-button (make-info-button lf *readme* "readme"))
 	   ;; listing ID
 	   (id-info (make-info-button lf (cadr *id-info*)))
-	   (unique-id (generate-id)
-		      
+	   (unique-id (generate-id))
+
 	   (id-label (make-instance 'label
 				    :master lf
 				    :text (car *id-info*)))
 	   (id-content (make-instance 'label
 				      :master lf
-				      :text (generate-id)
+				      :text unique-id
 				      :width 30))
 	   (add-button (make-instance 'button
 				      :master lf
 				      :text "Add Record"
 				      :command (lambda ()
-						 (add-record id-content))))
+						 (add-record))))
 	   (button-frame (make-instance 'frame :master lf))
 	   (path-button (make-instance 'button
 				       :master button-frame
@@ -290,7 +452,7 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
       (make-rows lf)
       (grid readme-button 0 2 :sticky "e" :padx 5 :pady 5)
       (grid id-info (caddr *id-info*) 0 :sticky "e" :padx 5 :pady 5)
-      (grid id-label (caddr *id-info*) 1 :padx 5 :pady 5)
+      (grid id-label (caddr *id-info*) 1 :sticky "w" :padx 5 :pady 5)
       (grid id-content (caddr *id-info*) 2 :padx 5 :pady 5)
       (grid add-button *last-row* 1 :sticky "e" :padx 5 :pady 5)
       (grid button-frame *last-row* 2 :sticky "w" :padx 5 :pady 5)
@@ -319,18 +481,12 @@ TODO:
 
 Input verifications:
 
-Check that required fields are filled.
-
-Check that max chars are not exceeded.
-
-Raise price if below minimum to $1.00.
-
-Empty quantity becomes 1.
-
-Enter book for blank product-type
 
 Build ID generator
 Build ID generator DB
 Save pathname externally
 Build CSV and save it
+
+
+add scroll bars
 |#

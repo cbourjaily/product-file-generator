@@ -28,39 +28,93 @@ user input fields in record-gui.
 (defparameter *abe-link* "https://support.abebooks.com/selling/s/article/required-data-structure?language=en_US")
 
 
+#||||| Program code |||||#
+
+;;; *current-id* : The unique ID for the current record.
+(defparameter *current-id* 0)
+
+;;; *entry-log* : list of all standard entries in record-gui, useful for clear.
+(defparameter *entry-log* nil)
+
+;;; *record-struct* : Holds listing ID and all user input
+(defparameter *record-struct* nil)
+
 ;;; Struct to hold product record data
 (defstruct record
-  listing-id                   ; 40 (max chars); auto-generated Listing ID; required
-  title                        ; 750; required
-  author                       ; 750
-  illustrator                  ; 255
-  price                        ; 10; required
-  quantity                     ; 999 items
-  product-type                 ; 30
-  description                  ; 4000; required
-  binding-text                 ; 40; required or "No binding" (for non-book)
-  book-condition               ; 30; required
-  publisher-name               ; 750
-  place-published              ; 80
-  year-published               ; 4 figures
-  isbn                         ; 13
-  seller-catalog1              ; 350
-  seller-catalog2              ; 350
-  seller-catalog3              ; 350
-  key-words                    ; 2000
-  jacket-condition             ; 30
-  edition-text                 ; 50
-  printing-text                ; 20
-  signed-text                  ; 50
-  volume                       ; 50
+  listing-id         ; 40 (max chars); auto-generated Listing ID; required
+  title              ; 750; required
+  author             ; 750
+  illustrator        ; 255
+  price              ; 10; required
+  quantity           ; 999 items
+  product-type       ; 30
+  description        ; 4000; required
+  binding            ; 40; required or "No binding" (for non-book)
+  condition          ; 30; required
+  publisher          ; 750
+  place              ; 80
+  year               ; 4 figures
+  isbn               ; 13
+  catalog1           ; 350
+  catalog2           ; 350
+  catalog3           ; 350
+  keywords           ; 2000
+  jacket             ; 30
+  edition            ; 50
+  printing           ; 20
+  signed             ; 50
+  volume             ; 50
   size
-  img-url                      ; 2000
+  img                ; 2000
   weight
   weight-unit
-  shipping-template-id
-  language                     ; IS0 639-3 code
-  )
+  shipping-id
+  language)           ; IS0 639-3 code
 
+
+;;; sentry : key -> associative value in *entry-log*
+;;; macro for making struct entries.
+;;; Example of resulting form: (text (getf *entry-log* :title))
+(defmacro sentry (key)
+  `(text (getf *entry-log* ,key)))
+
+
+;;; build-struct : Uses globals *current-id* and *entry-log* -> does not return
+;;; This function takes data from *current-id* and the entries in the associative
+;;; list *entry-log*, creats a record struct, and stores it in *record-struct*.
+;;; Access example: (record-title *record-struct*)
+(defun build-struct ()
+  (setf *record-struct*
+	(make-record
+	 :listing-id *current-id*
+	 :title (sentry :title)
+	 :author (sentry :author)
+	 :illustrator (sentry :illustrator)
+	 :price (sentry :price)
+	 :quantity (sentry :quantity)
+	 :product-type (sentry :product-type)
+	 :description (sentry :description)
+	 :binding (sentry :binding)
+	 :condition (sentry :condition)
+	 :publisher (sentry :publisher)
+	 :place (sentry :place)
+	 :year (sentry :year)
+	 :isbn (sentry :isbn)
+	 :catalog1 (sentry :catalog1)
+	 :catalog2 (sentry :catalog2)
+	 :catalog3 (sentry :catalog3)
+	 :keywords (sentry :keywords)
+	 :jacket (sentry :jacket)
+	 :edition (sentry :edition)
+	 :printing (sentry :printing)
+	 :signed (sentry :signed)
+	 :volume (sentry :volume)
+	 :size (sentry :size)
+	 :img (sentry :img)
+	 :weight (sentry :weight)
+	 :weight-unit (sentry :weight-unit)
+	 :shipping-id (sentry :shipping-id)
+	 :language (sentry :language))))
 
 ;;; Citation format for Abe Books info page.
 (defparameter *source*
@@ -439,6 +493,14 @@ Each listing may be associated with up to 3 catalogs and each catalog should be 
 ~a" *source*)
    23 :volume))
 
+(defparameter *size*
+  (list
+   "Size:"
+   (format nil
+	   "\"The size of the book.\"
+
+~a" *source*)
+   24 :size))
 
 (defparameter *img-info*
   (list
@@ -457,7 +519,7 @@ For example:
 If you attempt to upload more than 20 URLs, only the first 20 will be recognized and any additional URLs will be ignored. This will not break the file upload process.\"
 
 ~a" *source*)
-   24 :img))
+   25 :img))
 
 
 (defparameter *weight-info*
@@ -469,7 +531,7 @@ If you attempt to upload more than 20 URLs, only the first 20 will be recognized
 \"Both weight and weight unit should be included if you intend to use the weight-based shipping rates.\"
 
 ~a" *source*)
-   25 :weight))
+   26 :weight))
 
 
 (defparameter *weight-unit-info*
@@ -481,7 +543,7 @@ If you attempt to upload more than 20 URLs, only the first 20 will be recognized
 \"Both weight and weight unit should be included if you intend to use the weight-based shipping rates.\"
 
 ~a" *source*)
-  26 :weight-unit))
+  27 :weight-unit))
 
 
 (defparameter *shipping-info*
@@ -493,7 +555,7 @@ If you attempt to upload more than 20 URLs, only the first 20 will be recognized
 \"To associate your item with a custom shipping template, include the custom shipping template ID in line with your listing. All items that don't include a shipping template ID will be associated with your default shipping template.\"
 
 ~a" *source*)
-  27 :shipping))
+  28 :shipping-id))
 
 
 (defparameter *language-info*
@@ -509,7 +571,7 @@ Refer to the following URL for the list of ISO3 codes:
 https://www.abebooks.com/docs/iso3languagereturn
 
 ~a" *source*)
-  28 :language))
+  29 :language))
 
 
 ;;; Rows following *id-info* (which is handled uniquely), in order in a single list.
@@ -537,8 +599,76 @@ https://www.abebooks.com/docs/iso3languagereturn
    *printing-info*
    *signed-info*
    *volume-info*
+   *size*
    *img-info*
    *weight-info*
    *weight-unit-info*
    *shipping-info*
    *language-info*))
+
+;;; max lengths for fields
+(defparameter *title-len* 750)
+(defparameter *author-len* 750)
+(defparameter *illustrator-len* 255)
+(defparameter *price-len* 10)
+(defparameter *quantity-len* 999)
+(defparameter *product-type-len* 30)
+(defparameter *description-len* 4000)
+(defparameter *binding-len* 40)
+(defparameter *condition-len* 30)
+(defparameter *publisher-len* 750)
+(defparameter *place-len* 80)
+(defparameter *year-len* 4)
+(defparameter *isbn-len* 13)
+(defparameter *catalog1-len* 350)
+(defparameter *catalog2-len* 350)
+(defparameter *catalog3-len* 350)
+(defparameter *keywords-len* 2000)
+(defparameter *jacket-len* 30)
+(defparameter *edition-len* 50)
+(defparameter *printing-len* 20)
+(defparameter *signed-len* 50)
+(defparameter *volume-len* 50)
+(defparameter *img-len* 2000)
+(defparameter *language-len* 3)
+
+
+;;; List of lists storing parameters needed to check lengths of
+;;; all applicable fields.
+;;; Form: (accessor length title)
+(defparameter *length-list*
+  (list
+   (list #'record-language *language-len* "Language")
+   (list #'record-img *img-len* "Image URL")
+   (list #'record-volume *volume-len* "Volume")
+   (list #'record-signed *signed-len* "Signed")
+   (list #'record-printing *printing-len* "Printing")
+   (list #'record-edition *edition-len* "Edition")
+   (list #'record-jacket *jacket-len* "Jacket Condition")
+   (list #'record-keywords *keywords-len* "Keywords")
+   (list #'record-catalog3 *catalog3-len* "Seller Catalog 3")
+   (list #'record-catalog2 *catalog2-len* "Seller Catalog 2")
+   (list #'record-catalog1 *catalog1-len* "Seller Catalog 1")
+   (list #'record-isbn *isbn-len* "ISBN")
+   (list #'record-year *year-len* "Year Published")
+   (list #'record-place *place-len* "Place Published")
+   (list #'record-publisher *publisher-len* "Publisher Name")
+   (list #'record-condition *condition-len* "Book Condition")
+   (list #'record-binding *binding-len* "Binding Text")
+   (list #'record-description *description-len* "Description")
+   (list #'record-product-type *product-type-len* "Product Type")
+   (list #'record-quantity *quantity-len* "Quantity")
+   (list #'record-price *price-len* "Price")
+   (list #'record-illustrator *illustrator-len* "Illustrator")
+   (list #'record-author *author-len* "Author")
+   (list #'record-title *title-len* "Title")))
+
+;;; req-list : list of lists of accessor:title pairs for required
+;;; entries.
+(defparameter *req-list*
+  (list
+   (list #'record-condition "Condition")
+   (list #'record-binding "Binding Text")
+   (list #'record-description "Description")
+   (list #'record-price "Price")
+   (list #'record-title "Title")))

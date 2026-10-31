@@ -1,4 +1,4 @@
-; SLIME ; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 28 OCT 2026 10:14:19 PM):
+; SLIME ; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 30 OCT 2026 02:06:46 PM):
 To load "ltk":
   Load 1 ASDF system:
     ltk
@@ -11,30 +11,139 @@ To load "ltk":
 
 
 ; file: /home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp
-; in: DEFUN RECORD-GUI
-;     (RECORD-GENERATOR::TITLE-ENTRY
-;      (RECORD-GENERATOR::MAKE-ROW RECORD-GENERATOR::LF
-;       (CAR RECORD-GENERATOR::*TITLE-INFO*) (CADR RECORD-GENERATOR::*TITLE-INFO*)
-;       (CADDR RECORD-GENERATOR::*TITLE-INFO*)))
+; in: DEFUN VERIFY-STRUCT
+;     (RECORD-GENERATOR::ERROR-MESSAGE "")
 ; 
 ; caught STYLE-WARNING:
-;   The variable TITLE-ENTRY is defined but never used.
+;   The variable ERROR-MESSAGE is defined but never used.
 
-;     (RECORD-GENERATOR::AUTHOR-ENTRY
-;      (RECORD-GENERATOR::MAKE-ROW RECORD-GENERATOR::LF
-;       (CAR RECORD-GENERATOR::*AUTHOR-INFO*)
-;       (CADR RECORD-GENERATOR::*AUTHOR-INFO*)
-;       (CADDR RECORD-GENERATOR::*AUTHOR-INFO*)))
+;     (RECORD-GENERATOR::LENGTH-LIST (RECORD-GENERATOR::VERIFY-LENGTH))
 ; 
 ; caught STYLE-WARNING:
-;   The variable AUTHOR-ENTRY is defined but never used.
+;   The variable LENGTH-LIST is defined but never used.
+
+; in: DEFUN ADD-RECORD
+;     ("I love you Hazel")
+; 
+; caught ERROR:
+;   illegal function call
+
+;     (LTK:DO-MSG ("I love you Hazel"))
+; 
+; note: deleting unreachable code
 ; 
 ; compilation unit finished
+;   caught 1 ERROR condition
 ;   caught 2 STYLE-WARNING conditions
+;   printed 1 note
 
 
 ; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
-; compilation finished in 0:00:00.123
+; compilation finished in 0:00:00.120
+; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 30 OCT 2026 02:19:29 PM):
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+
+; file: /home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp
+; in: DEFUN ADD-RECORD
+;     ("I love you Hazel")
+; 
+; caught ERROR:
+;   illegal function call
+
+;     (LTK:DO-MSG ("I love you Hazel"))
+; 
+; note: deleting unreachable code
+; 
+; compilation unit finished
+;   caught 1 ERROR condition
+;   printed 1 note
+
+
+; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
+; compilation finished in 0:00:00.040
+; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 30 OCT 2026 02:19:48 PM):
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+
+; file: /home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp
+; in: DEFUN ADD-RECORD
+;     ("I love you Hazel")
+; 
+; caught ERROR:
+;   illegal function call
+
+;     (LTK:DO-MSG ("I love you Hazel"))
+; 
+; note: deleting unreachable code
+; 
+; compilation unit finished
+;   caught 1 ERROR condition
+;   printed 1 note
+
+
+; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
+; compilation finished in 0:00:00.044
+; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 30 OCT 2026 02:19:48 PM):
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+
+; file: /home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp
+; in: DEFUN ADD-RECORD
+;     ("I love you Hazel")
+; 
+; caught ERROR:
+;   illegal function call
+
+;     (LTK:DO-MSG ("I love you Hazel"))
+; 
+; note: deleting unreachable code
+; 
+; compilation unit finished
+;   caught 1 ERROR condition
+;   printed 1 note
+
+
+; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
+; compilation finished in 0:00:00.040
+; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 30 OCT 2026 02:20:19 PM):
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+To load "ltk":
+  Load 1 ASDF system:
+    ltk
+; Loading "ltk"
+
+
+; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
+; compilation finished in 0:00:00.040
 To load "ltk":
   Load 1 ASDF system:
     ltk
@@ -48,98 +157,4 @@ To load "ltk":
 
 CL-USER> (in-package :record-generator)
 #<PACKAGE "RECORD-GENERATOR">
-RECORD-GENERATOR> (record-gui)
-NIL
-; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 28 OCT 2026 10:18:21 PM):
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-
-; file: /home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp
-; in: DEFUN RECORD-GUI
-;     (RECORD-GENERATOR::TITLE-ENTRY
-;      (APPLY #'RECORD-GENERATOR::MAKE-ROW RECORD-GENERATOR::LF
-;             RECORD-GENERATOR::*TITLE-INFO*))
-; 
-; caught STYLE-WARNING:
-;   The variable TITLE-ENTRY is defined but never used.
-
-;     (RECORD-GENERATOR::AUTHOR-ENTRY
-;      (APPLY #'RECORD-GENERATOR::MAKE-ROW RECORD-GENERATOR::LF
-;             RECORD-GENERATOR::*AUTHOR-INFO*))
-; 
-; caught STYLE-WARNING:
-;   The variable AUTHOR-ENTRY is defined but never used.
-; 
-; compilation unit finished
-;   caught 2 STYLE-WARNING conditions
-
-
-; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
-; compilation finished in 0:00:00.039
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-RECORD-GENERATOR> (record-gui)
-NIL
-; compiling file "/home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp" (written 28 OCT 2026 10:22:48 PM):
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-
-; file: /home/chris/git/coursework/cs361/assignment5/cl/record-generator.lisp
-; in: DEFUN RECORD-GUI
-;     (RECORD-GENERATOR::TITLE-ENTRY
-;      (APPLY #'RECORD-GENERATOR::MAKE-ROW RECORD-GENERATOR::LF
-;             RECORD-GENERATOR::*TITLE-INFO*))
-; 
-; caught STYLE-WARNING:
-;   The variable TITLE-ENTRY is defined but never used.
-
-;     (RECORD-GENERATOR::AUTHOR-ENTRY
-;      (APPLY #'RECORD-GENERATOR::MAKE-ROW RECORD-GENERATOR::LF
-;             RECORD-GENERATOR::*AUTHOR-INFO*))
-; 
-; caught STYLE-WARNING:
-;   The variable AUTHOR-ENTRY is defined but never used.
-; 
-; compilation unit finished
-;   caught 2 STYLE-WARNING conditions
-
-
-; wrote /home/chris/git/coursework/cs361/assignment5/cl/record-generator.fasl
-; compilation finished in 0:00:00.047
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-To load "ltk":
-  Load 1 ASDF system:
-    ltk
-; Loading "ltk"
-
-RECORD-GENERATOR> (record-gui)
-NIL
 RECORD-GENERATOR> 
