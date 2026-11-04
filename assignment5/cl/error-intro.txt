@@ -1,23 +1,23 @@
 Caution: The following discrepancies were detected among the input fields.
 
 <required entries>
-The following required entry is missing:
+Missing required entry:
 Title
 
 <or>
-The following required entries are missing:
+Missing required entries:
 
 Title, Price, Description, Binding Text, Book Condition.
 
 <max input length exceeded>
-The following entries exceeded their maximum allowable length:
+The following entry exceeded the maximum length:
+The following entries exceeded the maximum length:
 
 Title: Expected maximum length is 40. Actual length is 66.
 Author: Expected maximum length is 750. Actual length is 899.
 
 <invalid price format>
 Invalid Price:
-
 Price must be a positive number only (integer or decimal). (Examples: 10.25, 25).
 Actual price given: 100a
 
@@ -25,6 +25,11 @@ Actual price given: 100a
 Invalid year:
 
 Year must be 4 digits (example: 1989).
+Actual year given: 99
 
+<invalid quantity format>
+Invalid quantity:
+Quantity must be an integer in range (0-999), i.e. 21.
+Actual input: 22.4
 
 You may choose to edit your inputs to correct these discrepancies, or you may override this alert and export the record file as is.

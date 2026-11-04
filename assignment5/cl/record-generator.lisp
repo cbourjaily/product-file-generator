@@ -1,9 +1,11 @@
 #|Program name: record-generator.lisp
 Author: Christopher Vote
-Description: A GUI that creates a book records from data input by a user in text fields
-and produces a CSV file for each record.|#
+Description: A GUI that creates a book records from data input by a user
+in text fields and produces a CSV file for each record.|#
 
-#||| Startup Code |||#
+
+;;;; Startup Code ========================================================
+
 
 ;;; To allow file to run as a script from the terminal
 (unless (find-package "QL")
@@ -14,7 +16,8 @@ and produces a CSV file for each record.|#
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (ql:quickload '("ltk" "parse-float")))
 
-;;; Creates this program's package and gives it access to Common Lisp and LTK
+;;; Creates this program's package and gives it access to Common Lisp and
+;;; LTK.
 (defpackage :record-generator
   (:use :common-lisp :ltk))
 
@@ -26,30 +29,152 @@ and produces a CSV file for each record.|#
   (load (merge-pathnames "data.lisp"
 			 (or *compile-file-truename* *load-truename*))))
 
+;;; Seeds random
+(setf *random-state* (make-random-state t))
 
-#||||| Program code |||||#
 
-;;; *error-report* : formatted string reporting errors discovered during
-;;; *product-struct* verification.
-(defparameter *error-report* "")
+;;;; Storage =============================================================
 
-;;; *error-string-length* : max length for format strings of erroneous input so as
-;;; not to produce excessively lengthy *error-report* string.
+
+;;; *saved-path-dir* : directory for saving the output path of
+;;; generated files.
+(defparameter *saved-path-dir*
+  (uiop:xdg-config-home "record-generator/"))
+
+;;; Check if *saved-path-dir* directory exists or try to create
+(ensure-directories-exist *saved-path-dir*)
+
+;;; *saved-path-filename*  : complete directory and filename path for save
+;;; location of current record output location
+(defparameter *saved-path-filename*
+  (merge-pathnames "saved-path.txt" *saved-path-dir*))
+
+;;; default-dir : Default directory to which the save path for generated
+;;; records may be restored.
+(defparameter *default-dir*
+  (merge-pathnames "records/"
+		   (user-homedir-pathname)))
+
+;;; records-dir : directory where generated records are saved.
+;;; Starts as the default; replaced by the saved path if one exists.
+(defparameter *records-dir*
+  (merge-pathnames "records/"
+		   (user-homedir-pathname)))
+
+;;; Check if *records-dir* directory exists or try to create it if not.
+(ensure-directories-exist *records-dir*)
+
+;;; record-filename :
+;;; Creates the complete directory and filename path for save location
+;;; of current generated record.
+(defun record-filename()
+  (merge-pathnames (concatenate 'string *current-id* ".csv")
+		   *records-dir*))
+
+;;; *db-dir* : directory for file saving databases.
+(defparameter *db-dir*
+  (uiop:xdg-data-home "record-generator/db/"))
+
+;;; Check if *db-dir* directory exists or try to create it if not.
+(ensure-directories-exist *db-dir*)
+
+;;; *id-db-filename* : holds complete path and filename for saving file.
+;;; location of *id-db*.
+(defparameter *id-db-filename*
+  (merge-pathnames "ids.db" *db-dir*))
+
+;;; *id-db* : database for saving all ids generated.
+(defparameter *id-db* nil)
+
+#| Code citation: #'save-db and #'load-db from and associated functions
+adapted from:
+Seibel, Peter. Practical Common Lisp, Chapter 3, "Syntax and Semantics."
+Apress, 2005.|#
+
+;;; save-db : data filepath -> does not return
+;;; Takes data contents and a complete filename and saves the
+;;; data to the file. 
+(defun save-file (data filename)
+  (with-open-file (out filename
+		       :direction :output
+		       :if-exists :supersede)
+    (with-standard-io-syntax
+      (print data out))))
+
+;;; load-file : filename -> data or nil
+;;; Reads and returns the data in filename. Returns nil if the file
+;;; doesn't exist yet.
+;;; usage: (setf *id-db* (load-file *id-db-filename*))
+(defun load-file (filename)
+  (with-open-file (in filename :if-does-not-exist nil)
+    (when in
+      (with-standard-io-syntax
+	(let ((*read-eval* nil))
+	  (read in))))))
+
+;;; Load saved IDs (nil on first run, when no file exists yet)
+(setf *id-db* (load-file *id-db-filename*))
+
+;;; Load saved output path, if one exists; otherwise keep the default
+(let ((saved-path (load-file *saved-path-filename*)))
+  (when saved-path
+    (setf *records-dir* saved-path)))
+
+
+;;;;----------------------------------------------------------------------
+;;;; Program code
+;;;;----------------------------------------------------------------------
+
+
+;;;; Constants ===========================================================
+
+
+;;; *id-length* : Sets the global length for *current-id*
+(defparameter *id-length* 40)
+
+;;; *id-chars* : The characters from which an ID may be created
+(defparameter *id-chars*
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")
+
+;;; *error-string-length* : max length for format strings of erroneous
+;;; input so as not to produce excessively lengthy *error-report*
+;;; string.
 (defparameter *error-string-length* 13)
 
-;;; *year-length* : constant for the length of a valid year entry
+;;; *year-length* : constant for the length of a valid year entry.
 (defparameter *year-length* 4)
 
 ;;; *last-row* : constant for the final row of record-gui.
 (defparameter *last-row* 30)
 
-#||| Functions |||#
 
-;;; generate-id : creates a unique listing ID for a record of max 40 chars
-;;; TEMP VERSION
-(defun generate-id ()
-  (setf *current-id* (1+ *current-id*))
-  *current-id*)
+;;;; Functions ================================================================
+
+
+;;; generate-id : (uses *id-chars*, *id-length*)
+;;; Generates a random string sequence of length *id-length*, comprised of
+;;; random characters from *id-chars*.
+(defun generate-id (&optional (accum ""))
+  ;; Guard: Stop if every possible ID is taken.
+  (when (and (string= accum "")
+	     (>= (length *id-db*)
+		 (expt (length *id-chars*) *id-length*)))
+    (error "All possible IDs are in use."))
+  (let* ((char-range (length *id-chars*))
+	 (rand (random char-range))
+	 (id-char (subseq *id-chars* rand (1+ rand))))
+    (cond
+      ((= (length accum) *id-length*)
+       ;; Ensure that accum is not in *id-db*, recreate if it is.
+       (if (member accum *id-db* :test #'string=)
+	   ;; is in DB, regenerate
+	   (generate-id)
+	   ;; is not in DB, set and save.
+	   (progn
+	     (push accum *id-db*)
+	     (save-file *id-db* *id-db-filename*)
+	     (setf *current-id* accum))))
+      (T (generate-id (concatenate 'string accum id-char))))))
 
 
 ;;; make-info-button : parent, info, label -> button
@@ -71,18 +196,22 @@ and produces a CSV file for each record.|#
   (if data-list
       (progn
 	(let* ((data (car data-list))
-	       (info-button (make-info-button parent (cadr data)))
+	       (info-string (cadr data))
+	       (title (car data))
+	       (row-num (caddr data))
+	       (field-key (cadddr data))
+	       (info-button (make-info-button parent info-string))
 	       (label (make-instance 'label
 				     :master parent
-				     :text (car data)))
+				     :text title))
 	       (entry (make-instance 'entry
 				     :master parent
 				     :width 30)))
-	  (grid info-button (caddr data) 0 :sticky "e" :padx 5 :pady 5)
-	  (grid label (caddr data) 1 :sticky "w" :padx 5 :pady 5)
-	  (grid entry (caddr data) 2 :padx 5 :pady 5)
+	  (grid info-button row-num 0 :sticky "e" :padx 5 :pady 5)
+	  (grid label row-num 1 :sticky "w" :padx 5 :pady 5)
+	  (grid entry row-num 2 :padx 5 :pady 5)
 	  ;; build associative list
-	  (setf *entry-log* (cons (cadddr data) (cons entry *entry-log*))))
+	  (setf *entry-log* (cons field-key (cons entry *entry-log*))))
 	(make-rows parent (cdr data-list)))))
 
 
@@ -108,15 +237,46 @@ https://lispcookbook.github.io/cl-cookbook/error_handling.html.|#
 		(file-error ()
 		  (progn
 		    (setf error-flag 'F)
-		    (do-msg (format nil "~a is not a valid path name.
-
-Retaining path: ~a" entry *records-dir*))
+		    (do-msg (format nil
+				    "~a is not a valid path name.~%Retaining path: ~a"
+				    entry *records-dir*))
 		    (destroy win))))))
        (unless (eq error-flag 'F)
 	 (progn
+	   ;; Set path in global variable
 	   (setf *records-dir* (truename proposed-path))
+	   ;; Save the path to file
+	   (save-file *records-dir* *saved-path-filename*)
+	   ;; Alert the user of success
 	   (do-msg (format nil "Path set to ~a" *records-dir*))
+	   ;; Close window.
 	   (destroy win)))))))
+
+(defun confirm-default-path (win)
+  (let* ((default-win (make-instance 'toplevel))
+	 (default-lf (make-instance 'labelframe
+				    :master default-win
+				    :text "Restore Default Filepath"))
+	 (default-message (make-instance 'message
+					 :master default-lf
+					 :text "Restore output filepath to default?"))
+	 (button-frame (make-instance 'frame :master default-lf))
+	 (confirm-button (make-instance 'button
+					:master button-frame
+					:text "Confirm"
+					:command (lambda ()
+						   (destroy default-win)
+						   (set-path (namestring *default-dir*) win))))
+	 (cancel-button (make-instance 'button
+				       :master button-frame
+				       :text "Cancel"
+				       :command (lambda ()
+						  (destroy default-win)))))
+    (grid default-message 0 0 :padx 5 :pady 5)
+    (grid button-frame 1 0 :sticky "e" :padx 5 :pady 5)
+    (pack confirm-button :side :left :padx 5)
+    (pack cancel-button :side :left :padx 5)
+    (pack default-lf :padx 10 :pady 10)))
 
 
 ;;; edit-filepath : handle the edit filepath option.
@@ -150,7 +310,12 @@ Retaining path: ~a" entry *records-dir*))
 				       :master button-frame
 				       :text "Cancel"
 				       :command (lambda ()
-						  (destroy win)))))
+						  (destroy win))))
+	 (default-button (make-instance 'button
+					:master button-frame
+					:text "Restore Default"
+					:command (lambda ()
+						   (confirm-default-path win)))))
     ;; Set initial text value of path-entry
     (setf (text path-entry) *records-dir*)
     (grid info-button 0 0 :sticky "e" :padx 5 :pady 5)
@@ -158,6 +323,7 @@ Retaining path: ~a" entry *records-dir*))
     (grid button-frame 2 0 :sticky "e" :padx 5 :pady 5)
     (pack confirm-button :side :left :padx 5)
     (pack cancel-button :side :left :padx 5)
+    (pack default-button :side :left :padx 5)
     (pack path-label :side :left :padx 5)
     (pack path-entry :side :left :padx 5)
     (pack path-lf :padx 10 :pady 10)))
@@ -216,7 +382,7 @@ Retaining path: ~a" entry *records-dir*))
   (if (null data)
       accum
       (let* ((curr-data (car data))
-	     (content (funcall (car curr-data)))
+	     (content (funcall (car curr-data) *record-struct*))
 	     (title (cadr curr-data)))
 	(cond
 	  ((string= content "")
@@ -243,7 +409,7 @@ Retaining path: ~a" entry *records-dir*))
 	   ;; If violation, recursively add report to accum
 	   (verify-length (cdr data) (cons
 				      (format nil
-					      "~a: Expected maximum length: ~a. Actual length: ~a."
+					      "~a.~%Max length: ~a.~%Actual length: ~a"
 					      title expected len)
 				      accum)))
 	  (T (verify-length (cdr data) accum))))))
@@ -260,7 +426,7 @@ Retaining path: ~a" entry *records-dir*))
 	       "1.00"
 	       (format nil "~,2f" price))))
     ;; Procedure simply modifies price entry in *record-struct*
-    (setf (record-price *record-struct*) (write-to-string format-price))))
+    (setf (record-price *record-struct*) format-price)))
 
 
 #|Code citation: multiple-value-bind usage referenced at:
@@ -284,7 +450,7 @@ https://quickdocs.org/parse-float|#
 		     (not (= (length price) pos))
 		     ;; special check for negative numbers; lacking this, a negative
 		     ;; would be set to 1.00, which might not be desirable.
-		     (< 0 num))
+		     (< num 0))
 		 nil
 		 T))))
     (if is-valid-price
@@ -294,38 +460,63 @@ https://quickdocs.org/parse-float|#
 	nil)))
 
 
+;;; is-integer : string -> boolean
+;;; Takes a string and returns T if the string is of an integer and
+;;; false otherwise.
+(defun is-integer (s)
+  (multiple-value-bind (num pos)
+      ;; First return value is parsed int or nil and second is
+      ;; index into the string of the delimiter that terminated
+      ;; parse or upper bounding index.
+      (parse-integer s :junk-allowed T)
+    ;; s is valid int if num is not nil and pos = (length year)
+    (if (or (null num)
+	    (not (= (length s) pos)))
+	nil
+	;; return the number so it can be used as int or boolean
+	num)))
+
+
 ;;; verify-year : (uses #'record-year, *record-struct*)
 ;;; Checks that year is integer of length 4.
 (defun verify-year ()
   (let* ((year (record-year *record-struct*))
 	 (is-valid-year
-	   ;; First return value is parsed int or nil and second is
-	   ;; index into the string of the delimiter that terminated
-	   ;; parse or upper bounding index.
-	   (multiple-value-bind (num pos)
-	       (parse-integer year :junk-allowed T)
-	     ;; year is valid int if num is not nil and pos = (length year)
-	     (if (or (null num)
-		     (not (= (length year) pos))
-		     ;; year is length 4 and length 4 only
-		     (not (= (length year) *year-length*)))
-		 nil
-		 T))))
+	   (cond
+	     ;; If year is empty, consider it valid
+	     ((string= year "") T)
+	     ((not (is-integer year)) nil)
+	     ;; year must be length 4
+	     (T (= (length year) 4)))))
     is-valid-year))
 
 
-;;; build-error-report : list, list, bool, bool -> does not return
+;;; verify-quantity : (uses #'record-quantity, *record-struct*)
+;;; Checks that quantity is integer between 0 and 999
+(defun verify-quantity ()
+  (let* ((quantity (record-quantity *record-struct*))
+	 (is-int (is-integer quantity))
+	 (is-valid-quantity
+	   (cond
+	     ;; If quantity is empty, consider it valid
+	     ((string= quantity "") T)
+	     ((not is-int) nil)
+	     ;; check that the int is in range 0-999
+	     (T (and (>= is-int 0) (<= is-int 999))))))
+	 is-valid-quantity))
+
+;;; build-error-report : list, list, bool, bool, bool -> does not return
 ;;; (fills *error-report*)
 ;;; generates error report by formatting a string with results of req-check,
-;;; length-check, price-check, and year-check.
-(defun build-error-report (req-check length-check price-check year-check)
+;;; length-check, price-check, year-check, and quantity check.
+(defun build-error-report (req-check length-check price-check year-check quantity-check)
   ;; first, clear *error-report* to ensure a clean slate
   (setf *error-report* "")
-  ;; format-error-string : string -> string
+  ;; truncate-string : string -> string
   ;; Formats error strings by truncating strings of excessive length.
   ;; Uses constant *error-string-length* to truncate too-lengthy inputs.
   ;; Called by build-price and build-year.
-  (flet ((format-error-string (error-string)
+  (flet ((truncate-string (error-string)
 	   (if (<= (length error-string) *error-string-length*)
 	       error-string
 	       (format nil "~a~a~%"
@@ -339,26 +530,109 @@ https://quickdocs.org/parse-float|#
 	       (cond
 		 ((null req-errors) accum)
 		 (T
-		  (if (null (cdr req-errors))
-		      ;; seperate format for last item on string.
-		      (build-req (cdr req-errors) (format nil "~a~a.~%~%" accum  (car req-errors)))
-		      ;; format for other than last item.
-		      (build-req (cdr req-errors) (format nil "~a,~a~%" accum (car req-errors)))))))
-	     ;; build-length : list-of-formatted-strings -> formatted string
+		  (cond
+		    ;; Handle first error detected
+		    ((string= accum "")
+		     ;; Check if there is only one req error or multiple
+		     (if (= (length req-check) 1)
+			 ;; one error
+			 (build-req (cdr req-errors)
+				    (format nil "~a~%~a.~%~%" *one-req-pref*
+					    (car req-errors)))
+			 ;; multiple errors
+			 (build-req (cdr req-errors)
+				    (format nil "~a~%~a" *mult-req-pref*
+					    (car req-errors)))))
+		    ;; format for last item on string
+		    ((null (cdr req-errors))
+		     (build-req (cdr req-errors)
+				(format nil "~a, ~a.~%~%" accum  (car req-errors))))
+		    ;; format for other than last item.
+		    (T (build-req (cdr req-errors)
+				  (format nil "~a, ~a" accum (car req-errors))))))))
+	     ;; build-length : (list-of-formatted-strings) ("" accum) -> formatted string
 	     ;; Recursively processeses length-check and builds a string to document any
 	     ;; errors in the way of longer-than-expected-max-length entries.
 	     ;; length-check format: (car <- formatted length error string)
-	     
-	       
-	       
-
+	     (build-length (&optional (length-errors length-check) (accum ""))
+	       (cond
+		 ((null length-errors) accum)
+		 (T
+		  (cond
+		    ;; Handle first error detected
+		    ((string= accum "")
+		     ;; Check if there is one length error or multiple
+		     (if (= (length length-check) 1)
+			 ;; One length error
+			 (build-length (cdr length-errors)
+				       (format nil "~a~%~a.~%~%" *one-len-pref*
+					       (car length-errors)))
+			 ;; multiple length errors
+			 (build-length (cdr length-errors)
+				       (format nil "~a~%~a~%" *mult-len-pref*
+					       (car length-errors)))))
+		    ;; Check if this is the last error
+		    ((null (cdr length-errors))
+		     ;; extra ~% for last substring
+		     (build-length (cdr length-errors)
+				   (format nil "~a~a~%~%" accum (car length-errors))))
+		    ;; other than last substring
+		    (T (build-length (cdr length-errors)
+				     (format nil "~a~a~%" accum (car length-errors))))))))
+	     ;; build-price : (uses boolean: price-check) -> formatted string or empty string
+	     ;; Calls (record-price *record-struct*) to retrieve current input.
+	     ;; Takes boolean indicating presence or not of price error, and returns
+	     ;; a formatted string if an error is present; otherwise an empty string.
+	     ;; price-check format: nil indicates error.
+	     (build-price ()
+	       (if (not price-check)
+		   ;; error detected, construct formatted string
+		   (format nil "~a~%Actual input: ~a~%~%" *price-pref*
+			   (truncate-string (record-price *record-struct*)))
+		   ;; Returning empty string on no error necessary for
+		   ;; constructing *error-report*
+		   ""))
+	     ;; build-year : (uses boolean: year-check) -> formatted string or empty string
+	     ;; Calls (record-year *record-struct*) to retrieve current input.
+	     ;; Takes boolean indicating presence or not of year error, and returns a formatted
+	     ;; string if an error is present; otherwise an empty string.
+	     ;; year-check format: nil indicates error.
+	     (build-year ()
+	       (if (not year-check)
+		   ;; error detected, construct formatted string
+		   (format nil "~a~%Actual input: ~a~%~%"
+			   *year-pref*
+			   (truncate-string
+			    (record-year *record-struct*)))
+		   ""))
+	     (build-quantity ()
+	       (if (not quantity-check)
+		   ;; error detected, construct formatted string
+		   (format nil "~a~%Actual input: ~a~%"
+			   *quantity-pref*
+			   (truncate-string
+			    (record-quantity *record-struct*)))
+		   "")))		   
+      ;; Assemble errors
+      (let ((error-message
+	      (format nil "~a~a~a~a~a"
+		      (build-req)
+		      (build-length)
+		      (build-price)
+		      (build-year)
+		      (build-quantity))))
+	;; Build *error-report* with complete message if error-message is not empty
+	(if (not (string= error-message ""))
+	    (setf *error-report* (format nil "~a~%~%~a~%~a"
+					 *error-pref*
+					 error-message
+					 *error-suffix*)))))))
 
 
 ;;; verify-struct : accum "" -> string 
 ;;; Uses globals *record-struct*, *error-report*.
-;;; Checks the prepopulated structs for input errors based on entry specs
-;;; in info fields. Logs discrepancies in *error-list*. These are
-;;; returned to the caller in a formatted string.
+;;; Populates default values. Calls functions to check for errors based on entry specs.
+;;; Calls a function to construct *error-report*.
 (defun verify-struct ()
   ;; Empty quantity becomes 1.
   (when
@@ -382,43 +656,86 @@ https://quickdocs.org/parse-float|#
 	;; detect (and if possible correct) malformed price input
 	(price-check (verify-price))
 	;; detect malformed year input
-	(year-check (verify-year)))
-    (build-error-report req-check length-check price-check year-check)))
+	(year-check (verify-year))
+	(quantity-check (verify-quantity)))
+    (build-error-report req-check length-check price-check year-check quantity-check)))
 
 
+;;; build-output : (uses record-struct) -> Does not return
+;;; Constructs a CSV output file at *records-dir* location. Uses #'record-listing-id
+;;; to generate a filename.
+(defun build-output ()
+  (do-msg "A CSV record hypothetically would have been built, if that was functional."))
 
 
-;;; add-record : Uses globals *current-id* and *entry-log* -> Does not return
-;;; The function builds *record-struct* using the struct record from the GUI entries,
-;;; accessing each by associative key. It then verifies the data and applies default
-;;; behavior to empty entries. Any errors are collected in *error-list*. If errors
-;;; are found, the user is shown the errors, and given the choice to edit the fields,
-;;; or override and create the record with errors. If no errors are detected, a record
-;;; is created directly. When a record is created, it is saved in a CSV file, entitled
-;;; with the unique code stored in (text id-content) and saved at location *records-dir*.
+;;; display-errors : (uses *error-report*) -> does not return
+;;; Displays a report of errors to the user in a window, and gives the options to
+;;; edit the file, which simply closes the window, or to override, which calls
+;;; #'build-output.
+(defun display-errors ()
+  (let* ((win (make-instance 'toplevel))
+	 (error-frame (make-instance 'frame
+				     :master win))
+	 (error-message (make-instance 'message
+				       :master error-frame
+				       :text *error-report*))
+	 (button-frame (make-instance 'frame :master error-frame))
+	 (edit-button (make-instance 'button
+				     :master button-frame
+				     :text "Edit Entries"
+				     :command (lambda ()
+						     (destroy win))))
+	 (override-button (make-instance 'button
+					 :master button-frame
+					 :text "Override"
+					 :command (lambda ()
+						    (destroy win)
+						    (build-output)))))
+    (grid error-message 0 0 :padx 5 :pady 5)
+    (grid button-frame 1 0 :sticky "e" :padx 5 :pady 5)
+    (pack edit-button :side :left :padx 5)
+    (pack override-button :side :left :padx 5)
+    (pack error-frame)))
+
+
+;;; add-record : -> Does not return
+;;; The function builds *record-struct* by calling #'build-struct. It then verifies the
+;;; data and applies default behaviors by calling #'verify-struct. If errors are found,
+;;; the user is shown the errors, and given the choice to edit the fields, or override
+;;; the record with errors. If no errors are detected, a record is created directly.
+;;; When a record is created, it is saved in a CSV file, the title of which is
+;;; generated using the unique code stored in (text id-content) and saved at location
+;;; *records-dir*.
 (defun add-record ()
   ;; build the struct
   (build-struct)
   ;; verify the struct
-  (verify-struct))
+  (verify-struct)
+  ;; Check if error report exists and if not, creates file and displays success.
+  (if (string= *error-report* "")
+      (build-output)
+      ;; If errors are detected, display a window with options to override or edit.
+      (display-errors)))
 
-  ;; alert the user of errors and give them the choice to edit or override
 
-  ;; if no errors, just add.
-
-
-
-#|Code citation: For GUI construction, I referred to the LTK tutorials
-and man pages at: https://www.peter-herth.de/ltk/ltkdoc/, along with the
-TK man pages at: https://www.tcl-lang.org/man/tcl9.0.2/ and LTK the guide
-at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
+#|Code citations:
+For GUI construction, I referred to the LTK tutorials and man pages at:
+https://www.peter-herth.de/ltk/ltkdoc/, along with the TK man pages at:
+https://www.tcl-lang.org/man/tcl9.0.2/ and LTK the guide at:
+https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk and
+the guidance specific to scroll bars at:
+https://mailman3.common-lisp.net/hyperkitty/list/ltk-user@lists.common-lisp.net/thread/QWLYQ6WAQ7ZFAHWCQKKV4F32UKRCYQSU/
+|#
 
 ;;; record-gui : collects book record data from user in a GUI interface.
 ;;; Includes buttons to edit file path, clear, and add record.
 (defun record-gui ()
   (with-ltk ()
     (setf *entry-log* nil)
-    (let* ((lf (make-instance 'labelframe :text "Add Record"))
+    (let* ((scroll-frame (make-instance 'ltk:scrolled-frame))
+	   (lf (make-instance 'labelframe
+			      :master (interior scroll-frame)
+			      :text "Add Record"))
 	   ;; readme button
 	   (readme-button (make-info-button lf *readme* "readme"))
 	   ;; listing ID
@@ -458,7 +775,11 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
       (grid button-frame *last-row* 2 :sticky "w" :padx 5 :pady 5)
       (pack path-button :side :left :padx 5)
       (pack clear-button :side :left :padx 5)
-      (pack lf :padx 10 :pady 10))))
+      (pack lf :padx 10 :pady 10)
+      (pack scroll-frame :fill :both :expand t)
+      ;; Remove horizontal scrollbar
+      (grid-forget (hscroll scroll-frame))
+      (set-geometry-wh *tk* 700 (- (screen-height) 200)))))
 
 
 ;;; Sample GUI for testing and later deletion
@@ -466,27 +787,20 @@ at: https://en.wikibooks.org/wiki/Common_Lisp/External_libraries/Ltk.|#
   (setf *debug-tk* nil)
   (with-ltk ()
     (let ((b (make-instance
-              'button
-              :text "Hello World!"
-              :command (lambda ()
+	      'button
+	      :text "Hello World!"
+	      :command (lambda ()
                          (do-msg "Bye!" :title "Hello World!")
                          (setf *exit-mainloop* t)))))
       (pack b))))
 
 
 
-
 #|
 TODO:
 
-Input verifications:
+Build CSV and save it using its own function using comma seperated text,
+writing with format inside with-open-file.
 
-
-Build ID generator
-Build ID generator DB
-Save pathname externally
-Build CSV and save it
-
-
-add scroll bars
+reorganize data.lisp sections
 |#

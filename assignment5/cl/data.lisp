@@ -1,14 +1,15 @@
 #|
-Program name: info.lisp
+Program name: data.lisp
 Author: Christopher Vote
 Description: Includes supplementary user information for
 user input fields in record-gui.
 |#
 
 
-;;;; Load packages
+;;;; Startup Code ========================================================
 
-;;; Loads Quicklisp if it isn't already (needed when compiling this file on its own)
+;;; Loads Quicklisp if it isn't already (needed when compiling this file
+;;; on its own)
 (unless (find-package "QL")
   (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
 
@@ -16,7 +17,8 @@ user input fields in record-gui.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (ql:quickload "ltk"))
 
-;;; Creates this program's package (must match the one in record-generator.lisp)
+;;; Creates this program's package (must match the one in
+;;; record-generator.lisp)
 (defpackage :record-generator
   (:use :common-lisp :ltk))
 
@@ -28,16 +30,29 @@ user input fields in record-gui.
 (defparameter *abe-link* "https://support.abebooks.com/selling/s/article/required-data-structure?language=en_US")
 
 
-#||||| Program code |||||#
+;;;;----------------------------------------------------------------------
+;;;; Program code
+;;;;----------------------------------------------------------------------
+
+
+;;;; Global Variables ====================================================
 
 ;;; *current-id* : The unique ID for the current record.
-(defparameter *current-id* 0)
+(defparameter *current-id* "")
 
-;;; *entry-log* : list of all standard entries in record-gui, useful for clear.
+;;; *error-report* : formatted string reporting errors discovered during
+;;; *product-struct* verification.
+(defparameter *error-report* "")
+
+;;; *entry-log* : list of all standard entries in record-gui, useful for
+;;; clear.
 (defparameter *entry-log* nil)
 
 ;;; *record-struct* : Holds listing ID and all user input
 (defparameter *record-struct* nil)
+
+
+;;;; Structs =============================================================
 
 ;;; Struct to hold product record data
 (defstruct record
@@ -115,6 +130,9 @@ user input fields in record-gui.
 	 :weight-unit (sentry :weight-unit)
 	 :shipping-id (sentry :shipping-id)
 	 :language (sentry :language))))
+
+
+;;;; Strings =============================================================
 
 ;;; Citation format for Abe Books info page.
 (defparameter *source*
@@ -672,3 +690,54 @@ https://www.abebooks.com/docs/iso3languagereturn
    (list #'record-description "Description")
    (list #'record-price "Price")
    (list #'record-title "Title")))
+
+;;; *error-pref*
+;;; Prefix string for *error-report*
+(defparameter *error-pref*
+  "Caution: The following discrepancies were detected in the input fields.")
+
+;;; *one-req-pref*
+;;; Prefix string for a single requirement error
+(defparameter *one-req-pref*
+  "Missing required entry:")
+
+;;; *mult-req-pref*
+;;; Prefix string for multiple requirement errors
+(defparameter *mult-req-pref*
+  "Missing required entries:")
+
+;;; *one-len-pref*
+;;; Prefix string for single length error
+(defparameter *one-len-pref*
+  "The following entry exceeds the maximum length:")
+
+;;; *mult-len-pref*
+;;; Prefix string for multiple length errors
+(defparameter *mult-len-pref*
+  "The following entries exceeds the maximum length:")
+
+;;; *price-pref*
+;;; Prefix string for reporting price error.
+(defparameter *price-pref*
+  (format nil "~a~%~a"
+	  "Invalid Price:"
+	  "Price must be a positive number, i.e.: 10.25, 19"))
+
+;;; *year-pref*
+;;; Prefix string for reporting year error.
+(defparameter *year-pref*
+  (format nil "~a~%~a"
+	  "Invalid year:"
+	  "Year must be 4 digits (example: 1989)."))
+
+;;; *quantity-pref*
+;;; Prefix string for reporting quantity error.
+(defparameter *quantity-pref*
+  (format nil "~d~%~d" "Invalid quantity:"
+	  "Quantity must be an integer in range (0-999), i.e. 21."))
+
+;;; *error-suffix*
+;;; Suffix string at the end of *error-report*
+(defparameter *error-suffix*
+  "You may choose to edit your inputs to correct these discrpencies, or you may override these alerts and export the record as is.")
+
