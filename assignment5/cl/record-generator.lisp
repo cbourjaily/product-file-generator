@@ -11,10 +11,11 @@ in text fields and produces a CSV file for each record.|#
 (unless (find-package "QL")
   (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
 
-;;; Loads LTK Common Lisp binding to TK
-;;; Also loads "parse-float", used in #'is-integer-or-float
+;;; Loads "ltk": LTK Common Lisp binding to TK
+;;; Loads "parse-float": Used in #'is-integer-or-float
+;;; Loads "cl-csv": CL library for CSVs, used in #'build-output
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (ql:quickload '("ltk" "parse-float")))
+  (ql:quickload '("ltk" "parse-float" "cl-csv")))
 
 ;;; Creates this program's package and gives it access to Common Lisp and
 ;;; LTK.
@@ -35,6 +36,27 @@ in text fields and produces a CSV file for each record.|#
 
 ;;;; Storage =============================================================
 
+;;; default-dir : Default directory to which the save path for generated
+;;; records may be restored.
+(defparameter *default-dir*
+  (merge-pathnames "Documents/record-generator/"
+		   (user-homedir-pathname)))
+
+;;; records-dir : directory where generated records are saved.
+;;; Starts as the default; replaced by the saved path if one exists.
+(defparameter *records-dir*
+  (merge-pathnames "Documents/record-generator/"
+		   (user-homedir-pathname)))
+
+;;; Check if *records-dir* directory exists or try to create it if not.
+(ensure-directories-exist *records-dir*)
+
+;;; record-filename :
+;;; Creates the complete directory and filename path for save location
+;;; of current generated record.
+(defun record-filename ()
+  (merge-pathnames (concatenate 'string *current-id* ".csv")
+		   *records-dir*))
 
 ;;; *saved-path-dir* : directory for saving the output path of
 ;;; generated files.
@@ -48,28 +70,6 @@ in text fields and produces a CSV file for each record.|#
 ;;; location of current record output location
 (defparameter *saved-path-filename*
   (merge-pathnames "saved-path.txt" *saved-path-dir*))
-
-;;; default-dir : Default directory to which the save path for generated
-;;; records may be restored.
-(defparameter *default-dir*
-  (merge-pathnames "records/"
-		   (user-homedir-pathname)))
-
-;;; records-dir : directory where generated records are saved.
-;;; Starts as the default; replaced by the saved path if one exists.
-(defparameter *records-dir*
-  (merge-pathnames "records/"
-		   (user-homedir-pathname)))
-
-;;; Check if *records-dir* directory exists or try to create it if not.
-(ensure-directories-exist *records-dir*)
-
-;;; record-filename :
-;;; Creates the complete directory and filename path for save location
-;;; of current generated record.
-(defun record-filename()
-  (merge-pathnames (concatenate 'string *current-id* ".csv")
-		   *records-dir*))
 
 ;;; *db-dir* : directory for file saving databases.
 (defparameter *db-dir*
@@ -329,25 +329,23 @@ https://lispcookbook.github.io/cl-cookbook/error_handling.html.|#
     (pack path-lf :padx 10 :pady 10)))
 
 
-;;; do-clear : id-content (unique id), list of entries -> Does not return.
-;;; id-content is passed because it's handled different from other rows.
-;;; Empties every entry in the log, then gives id-content a new ID.
+;;; do-clear : (uses *id-label* global), list of entries -> Does not return.
+;;; Empties every entry in the log, then gives new record a new ID.
 ;;; entry log format: (assoc key, entry alternating)
-(defun do-clear (id-content &optional (log *entry-log*))
+(defun do-clear (&optional (log *entry-log*))
   (cond
     ((null log)
-     (setf (text id-content) (generate-id)))
+     (setf (text *id-label*) (generate-id)))
     (T
      (setf (text (cadr log)) "")
-     (do-clear id-content (cddr log)))))
+     (do-clear (cddr log)))))
 
 
-;;; clear-gui : id-content (unique id code) -> Does not return.
-;;; id-content is passed because it is handled seperately from rest.
-;;; Clears entries in *entry-log* and seperately resets id-content.
+;;; clear-gui : -> Does not return.
+;;; Clears entries in *entry-log* and seperately resets record ID.
 ;;; Triggers a warning to protect against accidental deletion of
 ;;; entries.
-(defun clear-gui (id-content)
+(defun clear-gui ()
   (let* ((win (make-instance 'toplevel))
 	 (clear-lf (make-instance 'labelframe
 				  :master win
@@ -365,7 +363,7 @@ https://lispcookbook.github.io/cl-cookbook/error_handling.html.|#
 					:master button-frame
 					:text "Confirm"
 					:command (lambda ()
-						   (do-clear id-content)
+						   (do-clear)
 						   (destroy win)))))
     (grid clear-message 0 0 :sticky "e" :padx 5 :pady 5)
     (grid button-frame 1 0 :sticky "e" :padx 5 :pady 5)
@@ -661,12 +659,64 @@ https://quickdocs.org/parse-float|#
     (build-error-report req-check length-check price-check year-check quantity-check)))
 
 
-;;; build-output : (uses record-struct) -> Does not return
-;;; Constructs a CSV output file at *records-dir* location. Uses #'record-listing-id
-;;; to generate a filename.
-(defun build-output ()
-  (do-msg "A CSV record hypothetically would have been built, if that was functional."))
+;;; build-field-lists : -> Writes to list of field lists
+;;; Extracts all datas fields from a record struct and constructs a list of
+;;; lists from the data, with each list representing one record.
+(defun build-field-lists ()
+  (let ((a-field-list
+	  (list
+	   (record-listing-id *record-struct*)
+	   (record-title *record-struct*)
+	   (record-author *record-struct*)
+	   (record-illustrator *record-struct*)
+	   (record-price *record-struct*)
+	   (record-quantity *record-struct*)
+	   (record-product-type *record-struct*)
+	   (record-description *record-struct*)
+	   (record-binding *record-struct*)
+	   (record-condition *record-struct*)
+	   (record-publisher *record-struct*)
+	   (record-place *record-struct*)
+	   (record-year *record-struct*)
+	   (record-isbn *record-struct*)
+	   (record-catalog1 *record-struct*)
+	   (record-catalog2 *record-struct*)
+	   (record-catalog3 *record-struct*)
+	   (record-keywords *record-struct*)
+	   (record-jacket *record-struct*)
+	   (record-edition *record-struct*)
+	   (record-printing *record-struct*)
+	   (record-signed *record-struct*)
+	   (record-volume *record-struct*)
+	   (record-size *record-struct*)
+	   (record-img *record-struct*)
+	   (record-weight *record-struct*)
+	   (record-weight-unit *record-struct*)
+	   (record-shipping-id *record-struct*)
+	   (record-language *record-struct*))))
+    ;; We are using a list of lists for forward compatibility
+    (setf *list-of-field-lists* (list a-field-list))))
 
+
+;;; build-csv-input-list : (uses #'build-field-listsand *list-of-field-lists*)
+;;; -> input format list of lists for #'build-output.
+(defun build-csv-input-list ()
+  (build-field-lists)
+  ;; Return full format list by adding headers
+  (cons *record-headers* *list-of-field-lists*))
+
+
+;;; build-output : -> Does not return
+;;; Calls #'build-csv-input-list to get formatted input list, and calls
+;;; #'record-filename to obtain filename argument for CSV output stream.
+(defun build-output ()
+  (let ((filename (record-filename)))
+    ;;; Make sure the output folder exists before writing
+    (ensure-directories-exist filename)
+    ;; Uses cl-csv library to build a CSV file.
+    (cl-csv:write-csv (build-csv-input-list) :stream filename)
+    (do-clear)
+    (do-msg (format nil "Record added at path:~%~a" filename))))
 
 ;;; display-errors : (uses *error-report*) -> does not return
 ;;; Displays a report of errors to the user in a window, and gives the options to
@@ -704,8 +754,7 @@ https://quickdocs.org/parse-float|#
 ;;; the user is shown the errors, and given the choice to edit the fields, or override
 ;;; the record with errors. If no errors are detected, a record is created directly.
 ;;; When a record is created, it is saved in a CSV file, the title of which is
-;;; generated using the unique code stored in (text id-content) and saved at location
-;;; *records-dir*.
+;;; generated using the unique record ID and saved at location *records-dir*.
 (defun add-record ()
   ;; build the struct
   (build-struct)
@@ -713,7 +762,8 @@ https://quickdocs.org/parse-float|#
   (verify-struct)
   ;; Check if error report exists and if not, creates file and displays success.
   (if (string= *error-report* "")
-      (build-output)
+      (progn
+	(build-output))
       ;; If errors are detected, display a window with options to override or edit.
       (display-errors)))
 
@@ -764,7 +814,9 @@ https://mailman3.common-lisp.net/hyperkitty/list/ltk-user@lists.common-lisp.net/
 					:master button-frame
 					:text "Clear"
 					:command (lambda ()
-						   (clear-gui id-content)))))
+						   (clear-gui)))))
+      ;; Make ID label reachable from anywhere (used by do-clear)
+      (setf *id-label* id-content)
       ;; Additional rows are created by #'make-rows which extracts data from *row-info-list*
       (make-rows lf)
       (grid readme-button 0 2 :sticky "e" :padx 5 :pady 5)
@@ -780,27 +832,3 @@ https://mailman3.common-lisp.net/hyperkitty/list/ltk-user@lists.common-lisp.net/
       ;; Remove horizontal scrollbar
       (grid-forget (hscroll scroll-frame))
       (set-geometry-wh *tk* 700 (- (screen-height) 200)))))
-
-
-;;; Sample GUI for testing and later deletion
-(defun hello ()
-  (setf *debug-tk* nil)
-  (with-ltk ()
-    (let ((b (make-instance
-	      'button
-	      :text "Hello World!"
-	      :command (lambda ()
-                         (do-msg "Bye!" :title "Hello World!")
-                         (setf *exit-mainloop* t)))))
-      (pack b))))
-
-
-
-#|
-TODO:
-
-Build CSV and save it using its own function using comma seperated text,
-writing with format inside with-open-file.
-
-reorganize data.lisp sections
-|#

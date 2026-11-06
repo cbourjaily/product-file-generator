@@ -40,6 +40,9 @@ user input fields in record-gui.
 ;;; *current-id* : The unique ID for the current record.
 (defparameter *current-id* "")
 
+;;; *id-label* : the label widget displaying the current listing ID
+(defparameter *id-label* nil)
+
 ;;; *error-report* : formatted string reporting errors discovered during
 ;;; *product-struct* verification.
 (defparameter *error-report* "")
@@ -129,7 +132,7 @@ user input fields in record-gui.
 	 :weight (sentry :weight)
 	 :weight-unit (sentry :weight-unit)
 	 :shipping-id (sentry :shipping-id)
-	 :language (sentry :language))))
+	 :language (string-upcase (sentry :language)))))
 
 
 ;;;; Strings =============================================================
@@ -740,4 +743,22 @@ https://www.abebooks.com/docs/iso3languagereturn
 ;;; Suffix string at the end of *error-report*
 (defparameter *error-suffix*
   "You may choose to edit your inputs to correct these discrpencies, or you may override these alerts and export the record as is.")
+
+;;; *record-headers* : A list of CSV file headers, matching the abe-books
+;;; format field headers and order, based on Field Names and Description
+;;; template at:
+;;; https://support.abebooks.com/selling/s/article/required-data-structure?language=en_US
+(defparameter *record-headers*
+  (list "listingid" "title" "author" "illustrator" "price" "quantity"
+	"producttype" "description" "bindingtext" "bookcondition"
+	"publishername" "placepublished" "yearpublished" "isbn"
+	"sellercatalog1" "sellercatalog2" "sellercatalog3" "keywords"
+	"jacketcondition" "editiontext" "printingtext" "signedtext"
+	"volume" "size" "imgurl" "weight" "weightunit"
+	"shippingtemplateid" "language"))
+
+
+;;; *list-of-field-lists* : a list of all the field lists for all of the records in the current
+;;; product-file instance
+(defparameter *list-of-field-lists* nil)
 
