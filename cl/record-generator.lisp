@@ -1,34 +1,39 @@
 #|Program name: record-generator.lisp
 Author: Christopher Vote
 Description: A GUI that creates a book records from data input by a user
-in text fields and produces a CSV file for each record.|#
+in text fields.|#
 
 
 ;;;; Startup Code ========================================================
-
 
 ;;; To allow file to run as a script from the terminal
 (unless (find-package "QL")
   (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
 
 ;;; Loads "ltk": LTK Common Lisp binding to TK
-;;; Loads "parse-float": Used in #'is-integer-or-float
-;;; Loads "cl-csv": CL library for CSVs, used in #'build-output
+;;; Loads "parse-float": Used in #'verify-price and #'format-price
+;;; Loads "dexador": HTTP client for calling the microservices
+;;; Loads "com.inuoe.jzon": JSON encoding and decoding for the microservices
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (ql:quickload '("ltk" "parse-float" "cl-csv")))
-
+  (ql:quickload '("ltk" "parse-float" "dexador" "com.inuoe.jzon")))
+    
 ;;; Creates this program's package and gives it access to Common Lisp and
 ;;; LTK.
-(defpackage :record-generator
+(defpackage :product-file-generator
   (:use :common-lisp :ltk))
 
 ;;; Everything below belongs to this package
-(in-package :record-generator)     ; Also put this in REPL to use.
+(in-package :product-file-generator)     ; Also put this in REPL to use.
 
-;;; Loads info.lisp from the same directory
+;;; Loads data.lisp from the same directory
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (load (merge-pathnames "data.lisp"
 			 (or *compile-file-truename* *load-truename*))))
+
+;;; Loads services.lisp: all microservice calls
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (load (merge-pathnames "services.lisp"
+                         (or *compile-file-truename* *load-truename*))))
 
 ;;; Seeds random
 (setf *random-state* (make-random-state t))
@@ -39,29 +44,23 @@ in text fields and produces a CSV file for each record.|#
 ;;; default-dir : Default directory to which the save path for generated
 ;;; records may be restored.
 (defparameter *default-dir*
-  (merge-pathnames "Documents/record-generator/"
+  (merge-pathnames "Documents/product-file-generator/"
 		   (user-homedir-pathname)))
 
 ;;; records-dir : directory where generated records are saved.
 ;;; Starts as the default; replaced by the saved path if one exists.
 (defparameter *records-dir*
-  (merge-pathnames "Documents/record-generator/"
+  (merge-pathnames "Documents/product-file-generator/"
 		   (user-homedir-pathname)))
 
 ;;; Check if *records-dir* directory exists or try to create it if not.
 (ensure-directories-exist *records-dir*)
 
-;;; record-filename :
-;;; Creates the complete directory and filename path for save location
-;;; of current generated record.
-(defun record-filename ()
-  (merge-pathnames (concatenate 'string *current-id* ".csv")
-		   *records-dir*))
 
 ;;; *saved-path-dir* : directory for saving the output path of
 ;;; generated files.
 (defparameter *saved-path-dir*
-  (uiop:xdg-config-home "record-generator/"))
+  (uiop:xdg-config-home "product-file-generator/"))
 
 ;;; Check if *saved-path-dir* directory exists or try to create
 (ensure-directories-exist *saved-path-dir*)
@@ -125,9 +124,7 @@ Apress, 2005.|#
 ;;;; Program code
 ;;;;----------------------------------------------------------------------
 
-
 ;;;; Constants ===========================================================
-
 
 ;;; *id-length* : Sets the global length for *current-id*
 (defparameter *id-length* 40)
@@ -149,7 +146,6 @@ Apress, 2005.|#
 
 
 ;;;; Functions ================================================================
-
 
 ;;; generate-id : (uses *id-chars*, *id-length*)
 ;;; Generates a random string sequence of length *id-length*, comprised of
@@ -399,7 +395,7 @@ https://lispcookbook.github.io/cl-cookbook/error_handling.html.|#
   (if (null data)
       accum
       (let* ((curr-data (car data))
-	     (len (length (funcall (car curr-data) *record-struct*)))
+	     (len (char-count (funcall (car curr-data) *record-struct*)))
 	     (expected (cadr curr-data))
 	     (title (caddr curr-data)))
 	(cond
@@ -659,69 +655,21 @@ https://quickdocs.org/parse-float|#
     (build-error-report req-check length-check price-check year-check quantity-check)))
 
 
-;;; build-field-lists : -> Writes to list of field lists
-;;; Extracts all datas fields from a record struct and constructs a list of
-;;; lists from the data, with each list representing one record.
-(defun build-field-lists ()
-  (let ((a-field-list
-	  (list
-	   (record-listing-id *record-struct*)
-	   (record-title *record-struct*)
-	   (record-author *record-struct*)
-	   (record-illustrator *record-struct*)
-	   (record-price *record-struct*)
-	   (record-quantity *record-struct*)
-	   (record-product-type *record-struct*)
-	   (record-description *record-struct*)
-	   (record-binding *record-struct*)
-	   (record-condition *record-struct*)
-	   (record-publisher *record-struct*)
-	   (record-place *record-struct*)
-	   (record-year *record-struct*)
-	   (record-isbn *record-struct*)
-	   (record-catalog1 *record-struct*)
-	   (record-catalog2 *record-struct*)
-	   (record-catalog3 *record-struct*)
-	   (record-keywords *record-struct*)
-	   (record-jacket *record-struct*)
-	   (record-edition *record-struct*)
-	   (record-printing *record-struct*)
-	   (record-signed *record-struct*)
-	   (record-volume *record-struct*)
-	   (record-size *record-struct*)
-	   (record-img *record-struct*)
-	   (record-weight *record-struct*)
-	   (record-weight-unit *record-struct*)
-	   (record-shipping-id *record-struct*)
-	   (record-language *record-struct*))))
-    ;; We are using a list of lists for forward compatibility
-    (setf *list-of-field-lists* (list a-field-list))))
+;;; store-record : -> Does not return.
+;;; Adds the current record to the pending list, backs it up, and clears
+;;; the form.
+(defun store-record ()
+  (push *record-struct* *record-list*)
+  (backup-pending)
+  (do-clear)
+  (do-msg (format nil "Record added. ~a record(s) pending."
+                  (length *record-list*))))
 
-
-;;; build-csv-input-list : (uses #'build-field-listsand *list-of-field-lists*)
-;;; -> input format list of lists for #'build-output.
-(defun build-csv-input-list ()
-  (build-field-lists)
-  ;; Return full format list by adding headers
-  (cons *record-headers* *list-of-field-lists*))
-
-
-;;; build-output : -> Does not return
-;;; Calls #'build-csv-input-list to get formatted input list, and calls
-;;; #'record-filename to obtain filename argument for CSV output stream.
-(defun build-output ()
-  (let ((filename (record-filename)))
-    ;;; Make sure the output folder exists before writing
-    (ensure-directories-exist filename)
-    ;; Uses cl-csv library to build a CSV file.
-    (cl-csv:write-csv (build-csv-input-list) :stream filename)
-    (do-clear)
-    (do-msg (format nil "Record added at path:~%~a" filename))))
 
 ;;; display-errors : (uses *error-report*) -> does not return
 ;;; Displays a report of errors to the user in a window, and gives the options to
 ;;; edit the file, which simply closes the window, or to override, which calls
-;;; #'build-output.
+;;; #'store-record.
 (defun display-errors ()
   (let* ((win (make-instance 'toplevel))
 	 (error-frame (make-instance 'frame
@@ -740,7 +688,7 @@ https://quickdocs.org/parse-float|#
 					 :text "Override"
 					 :command (lambda ()
 						    (destroy win)
-						    (build-output)))))
+						    (store-record)))))
     (grid error-message 0 0 :padx 5 :pady 5)
     (grid button-frame 1 0 :sticky "e" :padx 5 :pady 5)
     (pack edit-button :side :left :padx 5)
@@ -753,18 +701,12 @@ https://quickdocs.org/parse-float|#
 ;;; data and applies default behaviors by calling #'verify-struct. If errors are found,
 ;;; the user is shown the errors, and given the choice to edit the fields, or override
 ;;; the record with errors. If no errors are detected, a record is created directly.
-;;; When a record is created, it is saved in a CSV file, the title of which is
-;;; generated using the unique record ID and saved at location *records-dir*.
+;;; When a record is created, it is saved in a pending list.
 (defun add-record ()
-  ;; build the struct
   (build-struct)
-  ;; verify the struct
   (verify-struct)
-  ;; Check if error report exists and if not, creates file and displays success.
   (if (string= *error-report* "")
-      (progn
-	(build-output))
-      ;; If errors are detected, display a window with options to override or edit.
+      (store-record)
       (display-errors)))
 
 
@@ -778,57 +720,48 @@ https://mailman3.common-lisp.net/hyperkitty/list/ltk-user@lists.common-lisp.net/
 |#
 
 ;;; record-gui : collects book record data from user in a GUI interface.
-;;; Includes buttons to edit file path, clear, and add record.
-(defun record-gui ()
-  (with-ltk ()
-    (setf *entry-log* nil)
-    (let* ((scroll-frame (make-instance 'ltk:scrolled-frame))
-	   (lf (make-instance 'labelframe
-			      :master (interior scroll-frame)
-			      :text "Add Record"))
-	   ;; readme button
-	   (readme-button (make-info-button lf *readme* "readme"))
-	   ;; listing ID
-	   (id-info (make-info-button lf (cadr *id-info*)))
-	   (unique-id (generate-id))
-
-	   (id-label (make-instance 'label
+;;; Includes buttons to clear and add record.
+(defun record-gui ()  
+  (let* ((win (make-instance 'toplevel))
+	 (scroll-frame (make-instance 'ltk:scrolled-frame :master win))
+	 (lf (make-instance 'labelframe
+			    :master (interior scroll-frame)
+			    :text "Add Record"))
+	 ;; listing ID
+	 (id-info (make-info-button lf (cadr *id-info*)))
+	 (unique-id (generate-id))
+	 (id-label (make-instance 'label
+				  :master lf
+				  :text (car *id-info*)))
+	 (id-content (make-instance 'label
 				    :master lf
-				    :text (car *id-info*)))
-	   (id-content (make-instance 'label
-				      :master lf
-				      :text unique-id
-				      :width 30))
-	   (add-button (make-instance 'button
-				      :master lf
-				      :text "Add Record"
+				    :text unique-id
+				    :width 30))
+	 (add-button (make-instance 'button
+				    :master lf
+				    :text "Add Record"
+				    :command (lambda ()
+					       (add-record))))
+	 (button-frame (make-instance 'frame :master lf))
+	 (clear-button (make-instance 'button
+				      :master button-frame
+				      :text "Clear"
 				      :command (lambda ()
-						 (add-record))))
-	   (button-frame (make-instance 'frame :master lf))
-	   (path-button (make-instance 'button
-				       :master button-frame
-				       :text "Edit Filepath"
-				       :command (lambda ()
-						  (edit-filepath))))
-	   (clear-button (make-instance 'button
-					:master button-frame
-					:text "Clear"
-					:command (lambda ()
-						   (clear-gui)))))
-      ;; Make ID label reachable from anywhere (used by do-clear)
-      (setf *id-label* id-content)
-      ;; Additional rows are created by #'make-rows which extracts data from *row-info-list*
-      (make-rows lf)
-      (grid readme-button 0 2 :sticky "e" :padx 5 :pady 5)
-      (grid id-info (caddr *id-info*) 0 :sticky "e" :padx 5 :pady 5)
-      (grid id-label (caddr *id-info*) 1 :sticky "w" :padx 5 :pady 5)
-      (grid id-content (caddr *id-info*) 2 :padx 5 :pady 5)
-      (grid add-button *last-row* 1 :sticky "e" :padx 5 :pady 5)
-      (grid button-frame *last-row* 2 :sticky "w" :padx 5 :pady 5)
-      (pack path-button :side :left :padx 5)
-      (pack clear-button :side :left :padx 5)
-      (pack lf :padx 10 :pady 10)
-      (pack scroll-frame :fill :both :expand t)
-      ;; Remove horizontal scrollbar
-      (grid-forget (hscroll scroll-frame))
-      (set-geometry-wh *tk* 700 (- (screen-height) 200)))))
+						 (clear-gui)))))
+    ;; Fresh entry log for this form
+    (setf *entry-log* nil)
+    ;; Make ID label reachable from anywhere (used by do-clear)
+    (setf *id-label* id-content)
+    ;; Additional rows are created by #'make-rows which extracts data from *row-info-list*
+    (make-rows lf)
+    (grid id-info (caddr *id-info*) 0 :sticky "e" :padx 5 :pady 5)
+    (grid id-label (caddr *id-info*) 1 :sticky "w" :padx 5 :pady 5)
+    (grid id-content (caddr *id-info*) 2 :padx 5 :pady 5)
+    (grid add-button *last-row* 1 :sticky "e" :padx 5 :pady 5)
+    (grid button-frame *last-row* 2 :sticky "w" :padx 5 :pady 5)
+    (pack clear-button :side :left :padx 5)
+    (pack lf :padx 10 :pady 10)
+    (pack scroll-frame :fill :both :expand t)
+    ;; Remove horizontal scrollbar
+    (grid-forget (hscroll scroll-frame))
+    (set-geometry-wh win 700 (- (screen-height) 200))))

@@ -13,17 +13,16 @@ user input fields in record-gui.
 (unless (find-package "QL")
   (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
 
-;;; Loads LTK, which the package below uses
+;;; Loads libraries, which the package below uses
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (ql:quickload "ltk"))
+  (ql:quickload '("ltk" "parse-float" "dexador" "com.inuoe.jzon")))
 
-;;; Creates this program's package (must match the one in
-;;; record-generator.lisp)
-(defpackage :record-generator
+;;; Creates this program's package
+(defpackage :product-file-generator
   (:use :common-lisp :ltk))
 
 ;;; Everything below belongs to this package
-(in-package :record-generator)         ; load in repl
+(in-package :product-file-generator)
 
 
 ;;; Link to the info page on data structure requirements at Abe Books.
@@ -34,8 +33,10 @@ user input fields in record-gui.
 ;;;; Program code
 ;;;;----------------------------------------------------------------------
 
-
 ;;;; Global Variables ====================================================
+
+;;; *record-list* : A list of records from which to generate product file.
+(defparameter *record-list* nil)
 
 ;;; *current-id* : The unique ID for the current record.
 (defparameter *current-id* "")
@@ -47,8 +48,7 @@ user input fields in record-gui.
 ;;; *product-struct* verification.
 (defparameter *error-report* "")
 
-;;; *entry-log* : list of all standard entries in record-gui, useful for
-;;; clear.
+;;; *entry-log* : list of all standard entries in record-gui.
 (defparameter *entry-log* nil)
 
 ;;; *record-struct* : Holds listing ID and all user input
@@ -135,6 +135,21 @@ user input fields in record-gui.
 	 :language (string-upcase (sentry :language)))))
 
 
+;;; record-values : record -> list
+;;; Returns a record's field values in AbeBooks column order.
+(defun record-values (rec)
+  (list (record-listing-id rec) (record-title rec) (record-author rec)
+        (record-illustrator rec) (record-price rec) (record-quantity rec)
+        (record-product-type rec) (record-description rec) (record-binding rec)
+        (record-condition rec) (record-publisher rec) (record-place rec)
+        (record-year rec) (record-isbn rec) (record-catalog1 rec)
+        (record-catalog2 rec) (record-catalog3 rec) (record-keywords rec)
+        (record-jacket rec) (record-edition rec) (record-printing rec)
+        (record-signed rec) (record-volume rec) (record-size rec)
+        (record-img rec) (record-weight rec) (record-weight-unit rec)
+        (record-shipping-id rec) (record-language rec)))
+
+
 ;;;; Strings =============================================================
 
 ;;; Citation format for Abe Books info page.
@@ -146,15 +161,17 @@ user input fields in record-gui.
 ;;; Readme : Text entry for general app info.
 (defparameter *readme*
   (format nil
-	  "The Record Generator application is a subcomponent of a larger, Product File Generator application, which will allow users to create eCommerce product files through an interactive graphical user interface.
+	  "Product File Generator creates eCommerce product files from book records, entered through an interactive graphical user interface.
 
-Record Generator creates individual product records, which are output into a CSV file at the designated location. Product File Generator then collates these records into a complete product file.
+Add Records opens a form for entering one record at a time. Required fields are indicated with a \"(Required)\" label. Each field has an information button, labeled \"?\", which provides field-specific information, including character limits, format suggestions, and the default behavior of an empty field (where applicable).
 
-Users may input product file information to create complete records. Required fields are indicated with a \"(Required)\" label beside the field label.
+When a record is added, it is checked for missing required fields, excess lengths, and invalid prices, years, and quantities. If problems are found, you may edit the entries or override the alerts. Each added record is placed on a pending list, which is backed up automatically and restored the next time the program starts.
 
-Each input field is accompanied by an information but, labeled \"?\", which provides field-specific information, including character limits, format suggestions, general background information, and default behavior of an empty (where applicable).
+Generate Product File collates all pending records into a single CSV product file, saved at the designated location, and then clears the pending list.
 
-The current version of Record Generator utilizes the Abe Books specifications for product files.
+Edit File Path changes where product files are saved.
+
+The current version utilizes the Abe Books specifications for product files.
 
 Information on the Abe Books specification may be obtained from the following link:
 
@@ -717,7 +734,7 @@ https://www.abebooks.com/docs/iso3languagereturn
 ;;; *mult-len-pref*
 ;;; Prefix string for multiple length errors
 (defparameter *mult-len-pref*
-  "The following entries exceeds the maximum length:")
+  "The following entries exceed the maximum length:")
 
 ;;; *price-pref*
 ;;; Prefix string for reporting price error.
@@ -742,7 +759,7 @@ https://www.abebooks.com/docs/iso3languagereturn
 ;;; *error-suffix*
 ;;; Suffix string at the end of *error-report*
 (defparameter *error-suffix*
-  "You may choose to edit your inputs to correct these discrpencies, or you may override these alerts and export the record as is.")
+  "You may choose to edit your inputs to correct these discrepancies, or you may override these alerts and add the record as is.")
 
 ;;; *record-headers* : A list of CSV file headers, matching the abe-books
 ;;; format field headers and order, based on Field Names and Description
@@ -756,9 +773,3 @@ https://www.abebooks.com/docs/iso3languagereturn
 	"jacketcondition" "editiontext" "printingtext" "signedtext"
 	"volume" "size" "imgurl" "weight" "weightunit"
 	"shippingtemplateid" "language"))
-
-
-;;; *list-of-field-lists* : a list of all the field lists for all of the records in the current
-;;; product-file instance
-(defparameter *list-of-field-lists* nil)
-
