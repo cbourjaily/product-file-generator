@@ -127,3 +127,5 @@ Description: A GUI that creates product files from book records.|#
       (when *record-list*
 	(do-msg (format nil "Restored ~a pending record(s)."
 			(length *record-list*)))))))
+
+(product-file-gui)
